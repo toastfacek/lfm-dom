@@ -20,8 +20,8 @@ interface MethodCard {
 const methods: MethodCard[] = [
   {
     id: 'pin',
-    title: 'Pin on Map',
-    description: 'Drop a pin at parks, sidewalks, street corners',
+    title: 'Pin the Map',
+    description: 'Sidewalks, parks, open areas',
     icon: (
       <svg
         width="22"
@@ -42,8 +42,8 @@ const methods: MethodCard[] = [
   },
   {
     id: 'establishment',
-    title: 'Search Establishment',
-    description: 'Find a restaurant, bar, shop, or venue',
+    title: 'By Establishment',
+    description: 'Bars, supermarkets, venues',
     icon: (
       <svg
         width="22"
@@ -65,7 +65,7 @@ const methods: MethodCard[] = [
   {
     id: 'transit',
     title: 'Transit',
-    description: 'Subway, bus, rail, or airport',
+    description: 'Subway, bus, rail, plane',
     icon: (
       <svg
         width="22"

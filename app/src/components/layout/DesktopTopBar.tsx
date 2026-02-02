@@ -33,14 +33,14 @@ export function DesktopTopBar() {
 
       {/* Actions */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Drop Pin */}
+        {/* Create Post */}
         <button
           onClick={() => {
             if (!user && !isLoading) {
               openAuthSheet({ type: 'createPost' })
               return
             }
-            navigate('/post/pin')
+            navigate('/post')
           }}
           className="flex items-center gap-2.5 px-7 py-3.5 rounded-2xl text-sm font-semibold text-teal bg-pink-50 border border-pink-100 hover:bg-pink-100 transition-colors"
         >
@@ -54,10 +54,10 @@ export function DesktopTopBar() {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-            <circle cx="12" cy="10" r="3" />
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
-          Drop Pin
+          Create Post
         </button>
 
         {/* Messages */}

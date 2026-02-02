@@ -45,12 +45,13 @@ function formatPostDate(createdAt: string): string {
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
 
 // ---------------------------------------------------------------------------
-// Pin SVG builders
+// Pin SVG builders - Dom's design: 17x36px with diamond centers
 // ---------------------------------------------------------------------------
 function pinSvg(color: string): string {
-  return `<svg width="16" height="39" viewBox="0 0 16 39" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8 38.5C8 38.5 0.5 16 0.5 8A7.5 7.5 0 1 1 15.5 8C15.5 16 8 38.5 8 38.5Z" fill="${color}" stroke="black" stroke-opacity="0.5" stroke-width="1"/>
-    <path d="M8 7L9 8L8 9L7 8Z" fill="white" fill-opacity="0.9"/>
+  return `<svg width="17" height="36" viewBox="0 0 17 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M8.5 35.5C8.5 35.5 0.5 15 0.5 8C0.5 3.85786 4.35786 0.5 8.5 0.5C12.6421 0.5 16.5 3.85786 16.5 8C16.5 15 8.5 35.5 8.5 35.5Z" fill="${color}" stroke="black" stroke-opacity="0.5" stroke-width="1"/>
+    <!-- Diamond center: 4px × 4px, rotated 45° -->
+    <rect x="8.5" y="6" width="4" height="4" transform="rotate(45 8.5 8)" fill="white" fill-opacity="0.9"/>
   </svg>`
 }
 
