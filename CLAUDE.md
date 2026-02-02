@@ -8,7 +8,7 @@ LookForMe (LFM-DOM) is a NYC-focused mobile web app for location-based missed co
 
 There are two implementations in this repo:
 1. **`app/`** — The modern Vite + React + TypeScript app (active development)
-2. **`LFMJesse.html`** — The original single-file prototype (~4,500 lines, `React.createElement` without JSX)
+2. **`old/LFMJesse.html`** — The original single-file prototype (~4,500 lines, `React.createElement` without JSX)
 
 ## Commands
 
@@ -20,16 +20,17 @@ npm install          # Install dependencies
 npm run dev          # Dev server on http://localhost:5173
 npm run build        # TypeScript check + production build (tsc -b && vite build)
 npm run lint         # ESLint
+npm run test         # Run tests (vitest)
 npm run preview      # Preview production build
 ```
 
 Requires `VITE_MAPBOX_TOKEN`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in `app/.env` (see `app/.env.example`). Search also requires `OPENAI_API_KEY` set as a Supabase secret (not a Vite env var).
 
-### Prototype (legacy)
+### Prototype (legacy, `old/`)
 
 ```bash
-open LFMJesse.html                    # Open directly in browser
-python3 -m http.server 8000           # Serve locally (needed for Google Maps)
+open old/LFMJesse.html                # Open directly in browser
+cd old && python3 -m http.server 8000 # Serve locally (needed for Google Maps)
 ```
 
 No build step. Loads React 18 + Tailwind from CDN. Google Maps API key is embedded in the HTML.
@@ -41,19 +42,21 @@ No build step. Loads React 18 + Tailwind from CDN. Google Maps API key is embedd
 ### Routing (`App.tsx`)
 
 ```
-/              → redirects to /discover
-/discover      → DiscoverPage (map + pin card popover on desktop, bottom sheet feed on mobile)
-/post          → PostPage (creation method: Pin / Establishment / Transit)
-/post/pin      → PostPinPage (pin-on-map + post form)
-/messages      → MessagesPage (conversation list)
-/messages/:id  → ChatPage (threaded chat)
-/profile       → ProfilePage (placeholder)
+/                   → redirects to /discover
+/discover           → DiscoverPage (map + pin card popover on desktop, bottom sheet feed on mobile)
+/post               → PostPage (creation method: Pin / Establishment / Transit)
+/post/pin           → PostPinPage (pin-on-map + post form)
+/post/establishment → PostEstablishmentPage (place search + post form)
+/messages           → MessagesPage (conversation list)
+/messages/:id       → ChatPage (threaded chat)
+/profile            → ProfilePage (placeholder)
 ```
 
 ### State (Zustand stores in `src/stores/`)
 
-Five stores keep state separate from components (designed to be React Native portable):
+Six stores keep state separate from components (designed to be React Native portable):
 
+- **`auth.ts`** — Supabase Auth (OTP email login), `user`, `session`, `profile`, `pendingAction`, `isAuthSheetOpen`. Uses immer middleware. Initializes on app mount via `App.tsx`.
 - **`navigation.ts`** — `activeTab`, `createPostMode`
 - **`map.ts`** — `selectedDate` (nullable, null = all dates), `genderFilter`, `selectedPost`, `activePostIndex`, `showFeedPanel`, `transitMode`, `viewTransit`
 - **`postCreation.ts`** — `droppedPin`, `selectedPlace`, `content`, `seeking`, verification Q&A
@@ -97,30 +100,32 @@ supabase db pull           # Pull remote schema changes
 supabase gen types typescript --project-id btjcqshfvnzmlcylhzsd > src/lib/database.types.ts
 supabase functions deploy embed-text      # Deploy embedding edge function
 supabase functions deploy search-posts    # Deploy search edge function
+supabase functions deploy verify-answer   # Deploy verification edge function
 supabase secrets set OPENAI_API_KEY=sk-…  # Set OpenAI key for edge functions
 ```
 
-**Files**:
+**Files** (all paths relative to `app/`):
 - `supabase/migrations/` — 9 migration files (extensions, tables, RLS, pgvector search)
 - `supabase/functions/embed-text/` — Edge Function: embeds text via OpenAI `text-embedding-3-small` (512 dims)
 - `supabase/functions/search-posts/` — Edge Function: embeds query + calls `search_posts` RPC for hybrid ranked results
+- `supabase/functions/verify-answer/` — Edge Function: handles verification attempt submission, creates conversations on match
 - `supabase/seed.sql` — Idempotent seed of 145 sample posts with PostGIS points and deterministic UUIDs
 - `src/lib/supabase.ts` — typed Supabase client
 - `src/lib/database.types.ts` — Row/Insert/Update types for all tables
 
 ### Deployment
 
-Hosting target is **Vercel** (free tier). Config in `vercel.json` at repo root — sets root directory to `app/`, SPA rewrites for React Router. Connect via Vercel + Supabase marketplace integration for automatic env var syncing.
+Hosting target is **Vercel** (free tier). Config in `app/vercel.json` — SPA rewrites for React Router. Root directory is set to `app/` in the Vercel dashboard. Connect via Vercel + Supabase marketplace integration for automatic env var syncing.
 
-### Prototype (`LFMJesse.html`)
+### Prototype (`old/LFMJesse.html`)
 
-Monolithic `LookForMeApp` component using `React.createElement` aliased as `h`. All state in `useState` hooks. Google Maps with custom markers and clustering (`clusterPosts()` groups posts within ~0.01 degrees). Keep `LFMLastGoodOne.html` as a rollback point — copy the working file there before major edits.
+Monolithic `LookForMeApp` component using `React.createElement` aliased as `h`. All state in `useState` hooks. Google Maps with custom markers and clustering (`clusterPosts()` groups posts within ~0.01 degrees). Keep `old/LFMLastGoodOne.html` as a rollback point — copy the working file there before major edits.
 
 ## Design Constraints
 
 - **iPhone 16 viewport** (393px width) — `#root` is max-width constrained with `safe-area-inset-bottom`
 - **Color palette**: dark teal `#2f4f4f`, accent pink `#fc9dce`, male-seeking blue `#7cb6f7`
-- **Font**: Spectral 700 (brand/wordmark only), system-ui for body
+- **Font**: Plus Jakarta Sans (brand/wordmark), system-ui fallback for body
 - **MTA subway colors** are defined in constants for transit views
 
 ## CSS / Tailwind v4 Gotcha
@@ -159,27 +164,49 @@ Typing in the search bar (desktop `DesktopTopBar`, mobile expandable header) cal
 - Replace SAMPLE_POSTS → Supabase query so search results fetch live data instead of mapping UUIDs back to hardcoded array
 - Add location-biased search (boost results near the current map viewport)
 
+### Auth (Supabase OTP)
+
+**Status**: Implemented (store + UI + edge function).
+
+Email OTP magic-link flow via Supabase Auth. The `auth.ts` store initializes on mount, listens for `onAuthStateChange`, and auto-creates a `users` row on first sign-in. `AuthSheet` component (bottom sheet on mobile, modal on desktop) gates protected actions via `pendingAction` — when an unauthenticated user tries to verify a post or create one, the auth sheet opens first, then resumes the action after sign-in.
+
+**Key files**: `src/stores/auth.ts`, `src/components/auth/AuthSheet.tsx`, `authplan.md` (implementation plan)
+
 ### Verification Flow (soft-signal model)
 
-**Status**: Frontend complete (mocked), backend stubbed.
+**Status**: Frontend + backend implemented.
 
 "Was This You?" opens a `VerificationSheet` — bottom sheet on mobile, centered modal on desktop. The poster sets a verification question; the responder answers it. All responses are forwarded to the poster (no bcrypt pass/fail gate). The poster decides who to engage with.
 
-**What exists today**:
+**Key files**:
 - `src/components/discover/VerificationSheet.tsx` — two-step UI (form → success), drag-to-dismiss, Escape on desktop
-- `src/lib/verification.ts` — mock `submitVerification()` that creates a conversation in the Zustand store with 600ms simulated delay
-- `supabase/functions/verify-answer/index.ts` — Deno Edge Function stub (returns 501), documents the request/response contract
+- `src/lib/verification.ts` — `submitVerification()` (currently mocked with 600ms delay, to be wired to Supabase)
+- `supabase/functions/verify-answer/index.ts` — Deno Edge Function: inserts `verification_attempts` row + creates `conversations` row
 - 15 sample posts have `verificationQuestion` strings; posts without one get a fallback prompt
 
-**What's next** (requires Supabase Auth):
-- Wire `verify-answer` Edge Function to insert `verification_attempts` row + create `conversations` row
-- Replace `src/lib/verification.ts` mock with a real Supabase RPC call
-- Add rate limiting (one attempt per user per post, enforced by DB unique constraint)
+**What's next**:
+- Wire `src/lib/verification.ts` to call the deployed `verify-answer` Edge Function instead of the mock
 - Push notification to poster when a new verification response arrives
+
+## Testing
+
+Uses **Vitest 4**. Test files live in `__tests__/` directories alongside their source:
+
+- `src/stores/__tests__/auth.test.ts` — Auth store tests
+- `src/stores/__tests__/conversations.test.ts` — Conversations store tests
+- `src/lib/__tests__/verification.test.ts` — Verification logic tests
+
+```bash
+cd app
+npm run test              # Run all tests once
+npx vitest                # Watch mode
+npx vitest run auth       # Run tests matching "auth"
+```
 
 ## Key Files
 
-- **`spec.md`** — Full product and technical specification (features, phases, data model, design philosophy)
-- **`convo.md`** — Creator's original context and requirements
+- **`old/spec.md`** — Full product and technical specification (features, phases, data model, design philosophy)
+- **`old/convo.md`** — Creator's original context and requirements
+- **`authplan.md`** — Supabase Auth implementation plan (4 phases A–D)
 - **`.playwright-mcp/`** — Reference screenshots of each tab/view (discover, post, transit, messages, chat)
 - **`scripts/seed-embeddings.ts`** — Deno script to backfill pgvector embeddings via OpenAI API
