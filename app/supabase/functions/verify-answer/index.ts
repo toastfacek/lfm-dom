@@ -95,8 +95,8 @@ serve(async (req) => {
       .from('verification_attempts')
       .insert({
         post_id,
-        responder_id: user.id,
-        answer_text: answer,
+        user_id: user.id,
+        answer_given: answer,
         was_correct: true, // Soft-signal model: all answers are "correct"
       })
 
