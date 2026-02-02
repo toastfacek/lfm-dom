@@ -1,0 +1,193 @@
+import { create } from 'zustand'
+import { immer } from 'zustand/middleware/immer'
+import { supabase } from '../lib/supabase'
+import type { User, Session } from '@supabase/supabase-js'
+import type { Database } from '../lib/database.types'
+
+type Tables = Database['public']['Tables']
+
+export type PendingAction =
+  | { type: 'verify'; postId?: string }
+  | { type: 'createPost' }
+  | { type: 'viewMessages' }
+
+interface AuthState {
+  user: User | null
+  session: Session | null
+  profile: Tables['users']['Row'] | null
+  isLoading: boolean
+  isAuthSheetOpen: boolean
+  pendingAction: PendingAction | null
+  authError: string | null
+}
+
+interface AuthActions {
+  initialize: () => Promise<void>
+  signInWithOtp: (email: string) => Promise<void>
+  verifyOtp: (email: string, token: string) => Promise<void>
+  signOut: () => Promise<void>
+  openAuthSheet: (pendingAction?: PendingAction) => void
+  closeAuthSheet: () => void
+  clearPendingAction: () => void
+  clearAuthError: () => void
+}
+
+export const useAuthStore = create<AuthState & AuthActions>()(
+  immer((set) => ({
+    user: null,
+    session: null,
+    profile: null,
+    isLoading: true,
+    isAuthSheetOpen: false,
+    pendingAction: null,
+    authError: null,
+
+    initialize: async () => {
+      try {
+        // Get initial session
+        const { data: { session } } = await supabase.auth.getSession()
+        
+        if (session) {
+          set((state) => {
+            state.session = session
+            state.user = session.user
+          })
+          
+          // Fetch user profile
+          const { data: profile } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', session.user.id)
+            .single()
+          
+          if (profile) {
+            set((state) => { state.profile = profile })
+          }
+        }
+
+        // Listen for auth changes
+        supabase.auth.onAuthStateChange(async (event, session) => {
+          if (event === 'SIGNED_IN' && session) {
+            set((state) => {
+              state.session = session
+              state.user = session.user
+            })
+            
+            // Create user profile if it doesn't exist
+            const { data: existingProfile } = await supabase
+              .from('users')
+              .select('id')
+              .eq('id', session.user.id)
+              .single()
+            
+            if (!existingProfile) {
+              await supabase.from('users').insert({
+                id: session.user.id,
+                is_anonymous: false,
+              } as any)
+            }
+            
+            // Fetch full profile
+            const { data: profile } = await supabase
+              .from('users')
+              .select('*')
+              .eq('id', session.user.id)
+              .single()
+            
+            if (profile) {
+              set((state) => { state.profile = profile })
+            }
+          } else if (event === 'SIGNED_OUT') {
+            set((state) => {
+              state.session = null
+              state.user = null
+              state.profile = null
+            })
+          }
+        })
+      } catch (error) {
+        console.error('Auth initialization error:', error)
+      } finally {
+        set((state) => { state.isLoading = false })
+      }
+    },
+
+    signInWithOtp: async (email: string) => {
+      try {
+        set((state) => { state.authError = null })
+        
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: {
+            emailRedirectTo: window.location.origin,
+          },
+        })
+        
+        if (error) {
+          set((state) => { state.authError = error.message })
+        }
+      } catch (error) {
+        set((state) => { state.authError = 'Failed to send OTP' })
+      }
+    },
+
+    verifyOtp: async (email: string, token: string) => {
+      try {
+        set((state) => { state.authError = null })
+        
+        const { data, error } = await supabase.auth.verifyOtp({
+          email,
+          token,
+          type: 'email',
+        })
+        
+        if (error) {
+          set((state) => { state.authError = error.message })
+        } else if (data.session) {
+          set((state) => {
+            state.session = data.session
+            state.user = data.session?.user ?? null
+            state.isAuthSheetOpen = false
+          })
+        }
+      } catch (error) {
+        set((state) => { state.authError = 'Invalid code' })
+      }
+    },
+
+    signOut: async () => {
+      await supabase.auth.signOut()
+      set((state) => {
+        state.user = null
+        state.session = null
+        state.profile = null
+        state.pendingAction = null
+      })
+    },
+
+    openAuthSheet: (pendingAction) => {
+      set((state) => {
+        state.isAuthSheetOpen = true
+        if (pendingAction) {
+          state.pendingAction = pendingAction
+        }
+        state.authError = null
+      })
+    },
+
+    closeAuthSheet: () => {
+      set((state) => {
+        state.isAuthSheetOpen = false
+        state.authError = null
+      })
+    },
+
+    clearPendingAction: () => {
+      set((state) => { state.pendingAction = null })
+    },
+
+    clearAuthError: () => {
+      set((state) => { state.authError = null })
+    },
+  })),
+)

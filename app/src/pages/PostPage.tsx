@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { useNavigationStore } from '../stores/navigation'
+import { useAuthStore } from '../stores/auth'
 
 // ---------------------------------------------------------------------------
 // Post creation method cards
@@ -96,8 +97,25 @@ const methods: MethodCard[] = [
 export function PostPage() {
   const navigate = useNavigate()
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
+  const user = useAuthStore((s) => s.user)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   useEffect(() => { setActiveTab('post') }, [setActiveTab])
+
+  const handleMethodClick = (method: MethodCard) => {
+    if (method.disabled) {
+      alert('Coming soon')
+      return
+    }
+    if (!method.path) return
+    
+    if (!user) {
+      openAuthSheet({ type: 'createPost' })
+      return
+    }
+    
+    navigate(method.path)
+  }
 
   return (
     <div className="flex flex-col h-full bg-warm-50">
@@ -110,13 +128,7 @@ export function PostPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.07, duration: 0.25 }}
-            onClick={() => {
-              if (method.disabled) {
-                alert('Coming soon')
-                return
-              }
-              if (method.path) navigate(method.path)
-            }}
+            onClick={() => handleMethodClick(method)}
             className={`w-full flex items-center gap-5 bg-white border border-warm-200 rounded-2xl px-6 py-5 text-left transition-colors shadow-warm-sm ${
               method.disabled ? 'opacity-60' : 'active:bg-pink-50'
             }`}
