@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
@@ -6,8 +6,10 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { Button } from '../components/ui/Button'
 import { usePostCreationStore } from '../stores/postCreation'
+import { useAuthStore } from '../stores/auth'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { useReverseGeocode } from '../hooks/useReverseGeocode'
+import { supabase } from '../lib/supabase'
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
 
@@ -130,12 +132,45 @@ export function PostPinPage() {
   }, [droppedPin, setDroppedPin])
 
   // ----- publish handler -----
-  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0
-  const handlePublish = useCallback(() => {
-    alert('Post published! (Backend coming soon)')
-    resetForm()
-    navigate('/discover')
-  }, [resetForm, navigate])
+  const [isPublishing, setIsPublishing] = useState(false)
+  const user = useAuthStore((s) => s.user)
+  
+  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
+  
+  const handlePublish = useCallback(async () => {
+    if (!canPublish || !user) return
+    
+    setIsPublishing(true)
+    
+    try {
+      // Create the post in Supabase
+      const { error } = await supabase
+        .from('posts')
+        .insert({
+          author_id: user.id,
+          content: content.trim(),
+          seeking: seeking,
+          location_name: locationName.trim(),
+          location_point: `POINT(${droppedPin!.lng} ${droppedPin!.lat})`,
+          post_type: 'location',
+          verification_question: verificationQuestion.trim() || null,
+          verification_answer_hash: verificationAnswer.trim() || null,
+        } as any)
+      
+      if (error) throw error
+      
+      // TODO: Call embed-text edge function to generate embeddings
+      // This can be done via a database trigger or queued job
+      
+      resetForm()
+      navigate('/discover')
+    } catch (error) {
+      console.error('Publish error:', error)
+      alert('Failed to publish post. Please try again.')
+    } finally {
+      setIsPublishing(false)
+    }
+  }, [canPublish, user, content, seeking, locationName, droppedPin, verificationQuestion, verificationAnswer, resetForm, navigate])
 
   const charLimit = 500
 
@@ -263,7 +298,7 @@ export function PostPinPage() {
         disabled={!canPublish}
         onClick={handlePublish}
       >
-        Publish
+        {isPublishing ? 'Publishing...' : 'Publish'}
       </Button>
     </>
   )

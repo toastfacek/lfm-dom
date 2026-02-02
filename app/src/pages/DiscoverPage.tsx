@@ -14,7 +14,9 @@ import { MapPostCard } from '../components/discover/MapPostCard'
 import { FilterDropdown } from '../components/discover/FilterDropdown'
 import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
+import { supabase } from '../lib/supabase'
 import type { Post } from '../lib/types'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
 // Mapbox access token -- replace with your own token
@@ -46,6 +48,97 @@ export function DiscoverPage() {
   isDesktopRef.current = isDesktop
   const [verifyingPost, setVerifyingPost] = useState<Post | null>(null)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  
+  // Live posts from Supabase
+  const [livePosts, setLivePosts] = useState<Post[]>([])
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
+
+  // Fetch posts from Supabase
+  useEffect(() => {
+    async function fetchPosts() {
+      try {
+        const { data, error } = await supabase
+          .from('public_posts')
+          .select('*')
+          .eq('is_expired', false)
+          .order('created_at', { ascending: false })
+          .limit(200)
+        
+        if (error) {
+          console.error('Fetch posts error:', error)
+          // Fall back to sample posts
+          setLivePosts([])
+        } else if (data) {
+          const mappedPosts: Post[] = data.map((p: any) => ({
+            id: p.id,
+            author: 'Anonymous', // Will be populated from user profile
+            seeking: p.seeking,
+            location: p.location_name || 'Unknown location',
+            lat: p.location_point ? parseFloat(p.location_point.coordinates[1]) : 0,
+            lng: p.location_point ? parseFloat(p.location_point.coordinates[0]) : 0,
+            date: 'Today', // TODO: Format from created_at
+            content: p.content,
+            header: p.header,
+            postType: p.post_type,
+            transit: p.transit_mode,
+            line: p.transit_line,
+            busNumber: p.bus_number,
+            borough: p.borough,
+            station: p.rail_station,
+            flightNumber: p.flight_number,
+            verificationQuestion: p.verification_question,
+          }))
+          setLivePosts(mappedPosts)
+        }
+      } catch (error) {
+        console.error('Fetch posts error:', error)
+        setLivePosts([])
+      }
+    }
+
+    fetchPosts()
+  }, [])
+
+  // Subscribe to new posts
+  useEffect(() => {
+    const channel = supabase
+      .channel('posts-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'posts',
+        },
+        (payload) => {
+          const newPost = payload.new as any
+          // Add new post to the list
+          setLivePosts((prev) => [{
+            id: newPost.id,
+            author: 'Anonymous',
+            seeking: newPost.seeking,
+            location: newPost.location_name || 'Unknown location',
+            lat: newPost.location_point ? parseFloat(newPost.location_point.coordinates[1]) : 0,
+            lng: newPost.location_point ? parseFloat(newPost.location_point.coordinates[0]) : 0,
+            date: 'Just now',
+            content: newPost.content,
+            header: newPost.header,
+            postType: newPost.post_type,
+            verificationQuestion: newPost.verification_question,
+          }, ...prev])
+        }
+      )
+      .subscribe()
+
+    realtimeChannelRef.current = channel
+
+    return () => {
+      channel.unsubscribe()
+    }
+  }, [])
+
+  // Use live posts if available, otherwise sample posts
+  const postsSource = livePosts.length > 0 ? livePosts : SAMPLE_POSTS
 
   // Search
   useSearch()
@@ -70,27 +163,15 @@ export function DiscoverPage() {
     let base: Post[]
 
     if (isSearchActive && searchResults.length > 0) {
-      // Map search result UUIDs → SAMPLE_POST string IDs.
-      // Seed uses deterministic UUIDs: 10000000-0000-0000-0000-{id padded to 12}.
-      // Extract trailing digits and convert to string to match post IDs.
-      const resultIds = new Set(
-        searchResults.map((r) => {
-          const trailing = r.id.split('-').pop() ?? ''
-          const num = parseInt(trailing, 10)
-          return String(num)
-        }).filter((id) => id !== 'NaN')
-      )
-      const idOrder = searchResults.map((r) => {
-        const trailing = r.id.split('-').pop() ?? ''
-        const num = parseInt(trailing, 10)
-        return String(num)
-      })
-      base = SAMPLE_POSTS.filter((p) => resultIds.has(p.id))
+      // Map search result UUIDs to post IDs
+      const resultIds = new Set(searchResults.map((r) => r.id))
+      base = postsSource.filter((p) => resultIds.has(p.id))
+      const idOrder = searchResults.map((r) => r.id)
       base.sort((a, b) => idOrder.indexOf(a.id) - idOrder.indexOf(b.id))
     } else if (isSearchActive && searchResults.length === 0) {
       base = []
     } else {
-      base = SAMPLE_POSTS.filter((p) => p.postType === 'location')
+      base = postsSource.filter((p) => p.postType === 'location')
     }
 
     return base.filter((p) => {
@@ -98,7 +179,7 @@ export function DiscoverPage() {
       if (genderFilter !== 'all' && p.seeking !== genderFilter) return false
       return true
     })
-  }, [searchResults, isSearchActive, selectedDate, genderFilter])
+  }, [searchResults, isSearchActive, selectedDate, genderFilter, postsSource])
 
   // ----- geo-sorted posts: west→east for arrow key cycling -----
   const geoSortedPosts = useMemo(() => {
