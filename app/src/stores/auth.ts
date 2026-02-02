@@ -120,7 +120,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         const { error } = await supabase.auth.signInWithOtp({
           email,
           options: {
-            emailRedirectTo: window.location.origin,
+            shouldCreateUser: true,
           },
         })
         

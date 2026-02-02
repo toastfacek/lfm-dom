@@ -80,10 +80,11 @@ export function AuthSheet() {
     setIsSending(true)
     await signInWithOtp(email.trim())
     setIsSending(false)
-    if (!authError) {
+    // Read current error from store (not stale closure value)
+    if (!useAuthStore.getState().authError) {
       setStep('code')
     }
-  }, [email, isSending, signInWithOtp, authError])
+  }, [email, isSending, signInWithOtp])
 
   const handleVerifyCode = useCallback(async () => {
     if (!code.trim() || !email.trim() || isVerifying) return
