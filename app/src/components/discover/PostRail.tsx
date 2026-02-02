@@ -13,6 +13,8 @@ interface PostRailProps {
   /** Controls mobile overlay visibility. */
   showOnMobile: boolean
   onClose: () => void
+  /** When set, indicates an active search query for header display. */
+  searchQuery?: string
 }
 
 export function PostRail({
@@ -23,6 +25,7 @@ export function PostRail({
   onWasThisYou,
   showOnMobile,
   onClose,
+  searchQuery,
 }: PostRailProps) {
   const [sortBy, setSortBy] = useState<'latest' | 'popular'>('latest')
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -103,10 +106,21 @@ export function PostRail({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-warm-200 shrink-0">
           <h3 className="font-semibold text-warm-900 text-sm">
-            Feed{' '}
-            <span className="text-warm-400 font-normal text-[13px]">
-              ({posts.length})
-            </span>
+            {searchQuery ? (
+              <>
+                Results for &lsquo;{searchQuery}&rsquo;{' '}
+                <span className="text-warm-400 font-normal text-[13px]">
+                  ({posts.length})
+                </span>
+              </>
+            ) : (
+              <>
+                Feed{' '}
+                <span className="text-warm-400 font-normal text-[13px]">
+                  ({posts.length})
+                </span>
+              </>
+            )}
           </h3>
 
           <div className="flex items-center gap-2">
@@ -173,7 +187,11 @@ export function PostRail({
 
           {sortedPosts.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-              <p className="text-warm-500 text-sm">No posts match your filters</p>
+              <p className="text-warm-500 text-sm">
+                {searchQuery
+                  ? `No posts match '${searchQuery}'`
+                  : 'No posts match your filters'}
+              </p>
             </div>
           )}
         </div>

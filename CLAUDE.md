@@ -23,7 +23,7 @@ npm run lint         # ESLint
 npm run preview      # Preview production build
 ```
 
-Requires `VITE_MAPBOX_TOKEN`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in `app/.env` (see `app/.env.example`).
+Requires `VITE_MAPBOX_TOKEN`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in `app/.env` (see `app/.env.example`). Search also requires `OPENAI_API_KEY` set as a Supabase secret (not a Vite env var).
 
 ### Prototype (legacy)
 
@@ -52,12 +52,13 @@ No build step. Loads React 18 + Tailwind from CDN. Google Maps API key is embedd
 
 ### State (Zustand stores in `src/stores/`)
 
-Four stores keep state separate from components (designed to be React Native portable):
+Five stores keep state separate from components (designed to be React Native portable):
 
 - **`navigation.ts`** — `activeTab`, `createPostMode`
 - **`map.ts`** — `selectedDate` (nullable, null = all dates), `genderFilter`, `selectedPost`, `activePostIndex`, `showFeedPanel`, `transitMode`, `viewTransit`
 - **`postCreation.ts`** — `droppedPin`, `selectedPlace`, `content`, `seeking`, verification Q&A
 - **`conversations.ts`** — Message threads and conversation state
+- **`search.ts`** — `query`, `results` (null = inactive, [] = no matches), `isSearching`, `error`
 
 ### Layout
 
@@ -65,15 +66,15 @@ Four stores keep state separate from components (designed to be React Native por
 
 ### Discover Page (Desktop vs Mobile)
 
-**Desktop (>=1024px):** Map-first layout — the map fills the full viewport with no sidebar. Clicking a pin opens a `MapPostCard` popover fixed at bottom-center of the map (Apple Maps style). Arrow keys cycle through posts (wrapping), map pans to follow. Escape or click-outside dismisses. A floating `FilterDropdown` sits at top-right of the map. Active pin scales up with a drop shadow. Components: `MapPostCard` (card popover), `FilterDropdown` (floating filter).
+**Desktop (>=1024px):** Map-first layout — the map fills the full viewport with no sidebar. Clicking a pin opens a `MapPostCard` popover fixed at bottom-center of the map (Apple Maps style). Arrow keys cycle through posts (wrapping), map pans to follow. Escape or click-outside dismisses. A floating `FilterDropdown` sits at top-right of the map. Active pin scales up with a drop shadow. The `DesktopTopBar` has a live `SearchBar` component. Components: `MapPostCard` (card popover), `FilterDropdown` (floating filter), `SearchBar` (unified search input).
 
-**Mobile (<1024px):** `PostRail` slides up as a bottom sheet (`max-h-[60vh]`, rounded top) toggled by a `FeedToggleButton` on the map. Contains a scrollable card list (`FeedPostCard` items) with sort toggle. Selected post detail + "Was This You?" button appears at bottom of the sheet. `FilterDropdown` lives in the mobile brand header.
+**Mobile (<1024px):** `PostRail` slides up as a bottom sheet (`max-h-[60vh]`, rounded top) toggled by a `FeedToggleButton` on the map. Contains a scrollable card list (`FeedPostCard` items) with sort toggle. Selected post detail + "Was This You?" button appears at bottom of the sheet. `FilterDropdown` lives in the mobile brand header. A search icon in the header expands to a `SearchBar` via Framer Motion slide-in; Cancel collapses back to the wordmark.
 
 The `useIsDesktop` hook (`src/hooks/useMediaQuery.ts`, 1024px breakpoint) gates which experience renders. Both read from the same Zustand `map` store, so resizing across the breakpoint is seamless.
 
 ### Data
 
-Frontend data is currently hardcoded in `src/lib/constants.ts` — 145 sample posts across dates and transit modes, 2 sample conversations, subway line/color mappings, MTA colors, borough lists, rail lines. Types live in `src/lib/types.ts`. This will be incrementally replaced by Supabase queries.
+Frontend data is currently hardcoded in `src/lib/constants.ts` — 145 sample posts across dates and transit modes, 2 sample conversations, subway line/color mappings, MTA colors, borough lists, rail lines. Types live in `src/lib/types.ts`. The same 145 posts are seeded into Supabase with pgvector embeddings (see `supabase/seed.sql`). Deterministic UUIDs map between client numeric IDs and Supabase UUIDs: post ID `N` → UUID `10000000-0000-0000-0000-{N zero-padded to 12}`.
 
 ### Backend (Supabase)
 
@@ -81,23 +82,29 @@ Frontend data is currently hardcoded in `src/lib/constants.ts` — 145 sample po
 
 **Database schema** (6 tables, all with RLS):
 - `users` — profiles, seeking preference, rate limiting, subscription tier
-- `posts` — content, PostGIS `geography(Point, 4326)` for location, tsvector for full-text search, auto-expiry trigger (3 days), transit metadata
+- `posts` — content, PostGIS `geography(Point, 4326)` for location, tsvector for full-text search, `embedding vector(512)` for pgvector semantic search, auto-expiry trigger (3 days), transit metadata
 - `verification_attempts` — one attempt per user per post (unique constraint)
 - `conversations` — links two participants after verification passes
 - `messages` — text/image/contact_share, read receipts
 - `contact_channels` — instagram/phone/snapchat/email (Phase 3)
 
-**Key features**: PostGIS geospatial indexes (GIST), full-text search (GIN on tsvector), `public_posts` view that hides `verification_answer_hash` from clients.
+**Key features**: PostGIS geospatial indexes (GIST), full-text search (GIN on tsvector), pgvector HNSW index for semantic search (cosine distance), hybrid `search_posts` RPC (70% vector similarity + 30% tsvector keyword relevance), `public_posts` view that hides `verification_answer_hash` and `embedding` from clients.
 
 **Supabase CLI commands** (run from `app/`):
 ```bash
 supabase db push           # Push migrations to remote
 supabase db pull           # Pull remote schema changes
 supabase gen types typescript --project-id btjcqshfvnzmlcylhzsd > src/lib/database.types.ts
+supabase functions deploy embed-text      # Deploy embedding edge function
+supabase functions deploy search-posts    # Deploy search edge function
+supabase secrets set OPENAI_API_KEY=sk-…  # Set OpenAI key for edge functions
 ```
 
 **Files**:
-- `supabase/migrations/` — 8 migration files (extensions, tables, RLS)
+- `supabase/migrations/` — 9 migration files (extensions, tables, RLS, pgvector search)
+- `supabase/functions/embed-text/` — Edge Function: embeds text via OpenAI `text-embedding-3-small` (512 dims)
+- `supabase/functions/search-posts/` — Edge Function: embeds query + calls `search_posts` RPC for hybrid ranked results
+- `supabase/seed.sql` — Idempotent seed of 145 sample posts with PostGIS points and deterministic UUIDs
 - `src/lib/supabase.ts` — typed Supabase client
 - `src/lib/database.types.ts` — Row/Insert/Update types for all tables
 
@@ -127,9 +134,30 @@ All custom styles in `index.css` must go inside `@layer base` (resets, element d
 - **Post > Transit flow** — Bottom nav bar disappears (blocked development on the prototype)
 - **Pin on Map** — Map pin interaction is incomplete
 - **Search Establishment** — Google Places integration not implemented
-- **Discover search bar** — Intentionally nonfunctional (privacy scope undecided)
+- **Discover search** — Live hybrid search (pgvector + tsvector) via Supabase edge functions; results depend on seeded embeddings
 
 ## Roadmap
+
+### Unified Search (pgvector hybrid)
+
+**Status**: Fully wired end-to-end.
+
+Typing in the search bar (desktop `DesktopTopBar`, mobile expandable header) calls the `search-posts` edge function after a 400ms debounce. The edge function embeds the query via OpenAI `text-embedding-3-small` (512 dims), then calls the `search_posts` Postgres RPC which combines pgvector cosine similarity (70%) with tsvector keyword relevance (30%). Results filter map pins (non-matching pins dim to 25% opacity + grayscale) and populate the feed panel. On mobile, the PostRail auto-opens when results arrive.
+
+**Key files**:
+- `src/stores/search.ts` — Zustand store (`query`, `results`, `isSearching`, `error`, `clearSearch`)
+- `src/hooks/useSearch.ts` — 400ms debounced effect calling `search-posts` edge function via `supabase.functions.invoke`
+- `src/components/discover/SearchBar.tsx` — Pill-shaped input with spinner, clear button, Escape key
+- `supabase/functions/search-posts/index.ts` — Edge Function: embed query → call `search_posts` RPC
+- `supabase/functions/embed-text/index.ts` — Edge Function: standalone text → embedding
+- `supabase/migrations/20250201000009_add_pgvector_search.sql` — pgvector extension, `embedding` column, HNSW index, `search_posts` RPC
+
+**Seeding embeddings**: `scripts/seed-embeddings.ts` (Deno) backfills embeddings for posts where `embedding IS NULL`. Run after `seed.sql` populates posts. Posts get deterministic UUIDs: `10000000-0000-0000-0000-{id padded to 12}`.
+
+**What's next**:
+- Embed posts at creation time (call `embed-text` from the post creation flow or a DB trigger)
+- Replace SAMPLE_POSTS → Supabase query so search results fetch live data instead of mapping UUIDs back to hardcoded array
+- Add location-biased search (boost results near the current map viewport)
 
 ### Verification Flow (soft-signal model)
 
@@ -154,3 +182,4 @@ All custom styles in `index.css` must go inside `@layer base` (resets, element d
 - **`spec.md`** — Full product and technical specification (features, phases, data model, design philosophy)
 - **`convo.md`** — Creator's original context and requirements
 - **`.playwright-mcp/`** — Reference screenshots of each tab/view (discover, post, transit, messages, chat)
+- **`scripts/seed-embeddings.ts`** — Deno script to backfill pgvector embeddings via OpenAI API
