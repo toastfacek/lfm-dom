@@ -25,6 +25,7 @@ interface AuthActions {
   initialize: () => Promise<void>
   signInWithOtp: (email: string) => Promise<void>
   verifyOtp: (email: string, token: string) => Promise<void>
+  signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
   openAuthSheet: (pendingAction?: PendingAction) => void
   closeAuthSheet: () => void
@@ -158,6 +159,25 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         }
       } catch {
         set((state) => { state.authError = 'Invalid code' })
+      }
+    },
+
+    signInWithGoogle: async () => {
+      try {
+        set((state) => { state.authError = null })
+
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: window.location.origin,
+          },
+        })
+
+        if (error) {
+          set((state) => { state.authError = error.message })
+        }
+      } catch {
+        set((state) => { state.authError = 'Failed to sign in with Google' })
       }
     },
 
