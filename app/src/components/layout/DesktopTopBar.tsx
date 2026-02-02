@@ -16,10 +16,9 @@ export function DesktopTopBar() {
       {/* Wordmark */}
       <button
         onClick={() => navigate('/discover')}
-        className="font-brand text-[22px] text-teal font-bold tracking-tight shrink-0 relative mr-8"
+        className="font-brand text-[22px] text-teal font-bold tracking-tight shrink-0 mr-8"
       >
         LookForMe
-        <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-12 h-0.5 bg-pink rounded-full" />
       </button>
 
       {/* Spacer */}

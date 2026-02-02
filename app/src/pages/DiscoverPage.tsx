@@ -462,9 +462,8 @@ export function DiscoverPage() {
               transition={{ duration: 0.2 }}
             >
               <div className="w-10" />
-              <h1 className="flex-1 text-center font-brand text-xl text-teal font-semibold tracking-tight relative">
+              <h1 className="flex-1 text-center font-brand text-xl text-teal font-semibold tracking-tight">
                 LookForMe
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-12 h-0.5 bg-pink rounded-full" />
               </h1>
               <button
                 onClick={() => setMobileSearchOpen(true)}
