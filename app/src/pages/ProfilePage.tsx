@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { useNavigationStore } from '../stores/navigation'
+import { useAuthStore } from '../stores/auth'
+import { Button } from '../components/ui/Button'
 
 // ---------------------------------------------------------------------------
 // Settings menu items
@@ -14,12 +16,33 @@ const settingsItems = [
 ]
 
 // ---------------------------------------------------------------------------
-// ProfilePage -- placeholder profile with settings list
+// ProfilePage -- user profile with auth
 // ---------------------------------------------------------------------------
 export function ProfilePage() {
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
+  const user = useAuthStore((s) => s.user)
+  const profile = useAuthStore((s) => s.profile)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
+  const signOut = useAuthStore((s) => s.signOut)
 
   useEffect(() => { setActiveTab('profile') }, [setActiveTab])
+
+  // Show auth prompt if not signed in
+  if (!user) {
+    return (
+      <div className="flex flex-col h-full bg-warm-50">
+        <Header title="Profile" />
+        <div className="flex-1 flex flex-col items-center justify-center px-8">
+          <p className="text-warm-600 text-center mb-4">
+            Sign in to view your profile
+          </p>
+          <Button onClick={() => openAuthSheet()} variant="primary">
+            Sign In
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full bg-warm-50">
@@ -49,8 +72,10 @@ export function ProfilePage() {
               <circle cx="12" cy="7" r="4" />
             </svg>
           </motion.div>
-          <h2 className="text-xl font-bold text-warm-900">Your Profile</h2>
-          <p className="text-sm text-warm-500 mt-0.5">Every connection starts with a story</p>
+          <h2 className="text-xl font-bold text-warm-900">
+            {profile?.display_name || 'Your Profile'}
+          </h2>
+          <p className="text-sm text-warm-500 mt-0.5">{user.email}</p>
         </div>
 
         {/* Inspirational quote card */}
@@ -97,6 +122,13 @@ export function ProfilePage() {
               </motion.button>
             ))}
           </div>
+        </div>
+
+        {/* Sign Out */}
+        <div className="px-6 mt-8">
+          <Button variant="secondary" fullWidth onClick={signOut}>
+            Sign Out
+          </Button>
         </div>
         </div>
       </div>
