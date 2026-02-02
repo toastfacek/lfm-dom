@@ -2,11 +2,15 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { Conversation, Message } from '../lib/types'
 import { SAMPLE_CONVERSATIONS } from '../lib/constants'
+import { supabase } from '../lib/supabase'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 
 interface ConversationsState {
   conversations: Conversation[]
   selectedConversation: Conversation | null
   replyText: string
+  isLoading: boolean
+  error: string | null
 }
 
 interface ConversationsActions {
@@ -14,22 +18,62 @@ interface ConversationsActions {
   setReplyText: (text: string) => void
   sendMessage: (conversationId: string, message: Omit<Message, 'id'>) => void
   addConversation: (conversation: Conversation) => void
+  
+  // Supabase actions
+  fetchConversations: () => Promise<void>
+  sendMessageToSupabase: (conversationId: string, content: string) => Promise<void>
+  subscribeToMessages: (conversationId: string) => RealtimeChannel | null
+  markMessagesAsRead: (conversationId: string) => Promise<void>
 }
 
-// Generate next message ID as string
+// Generate next message ID as string (for local fallback)
 function getNextMessageId(messages: Message[]): string {
   if (messages.length === 0) return '1'
   const maxId = Math.max(...messages.map((m) => parseInt(m.id, 10)))
   return String(maxId + 1)
 }
 
+// Map DB conversation to frontend type
+function mapDbConversation(dbConv: any): Conversation {
+  return {
+    id: dbConv.id,
+    otherPerson: dbConv.other_user?.display_name || 'Unknown',
+    location: dbConv.post?.location_name || 'Unknown location',
+    lastMessage: dbConv.last_message?.content || '',
+    isFromMe: dbConv.last_message?.sender_id === dbConv.current_user_id,
+    timestamp: dbConv.last_message?.created_at 
+      ? new Date(dbConv.last_message.created_at).toLocaleDateString()
+      : new Date(dbConv.created_at).toLocaleDateString(),
+    originalPost: {
+      author: dbConv.post?.author?.display_name || 'Unknown',
+      content: dbConv.post?.content || '',
+    },
+    messages: [], // Loaded separately
+  }
+}
+
+// Map DB message to frontend type
+function mapDbMessage(dbMsg: any): Message {
+  return {
+    id: dbMsg.id,
+    text: dbMsg.content,
+    isFromMe: dbMsg.is_from_me,
+    timestamp: new Date(dbMsg.created_at).toLocaleTimeString([], { 
+      hour: 'numeric', 
+      minute: '2-digit' 
+    }),
+  }
+}
+
 export const useConversationsStore = create<
   ConversationsState & ConversationsActions
 >()(
-  immer((set) => ({
+  immer((set, get) => ({
     conversations: SAMPLE_CONVERSATIONS,
     selectedConversation: null,
     replyText: '',
+    isLoading: false,
+    error: null,
 
     setSelectedConversation: (conversation) =>
       set((state) => {
@@ -41,6 +85,7 @@ export const useConversationsStore = create<
         state.replyText = text
       }),
 
+    // Local message sending (fallback for sample data)
     sendMessage: (conversationId, message) =>
       set((state) => {
         const conversation = state.conversations.find(
@@ -70,5 +115,116 @@ export const useConversationsStore = create<
       set((state) => {
         state.conversations.unshift(conversation)
       }),
+
+    // Fetch conversations from Supabase
+    fetchConversations: async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      set((state) => { state.isLoading = true })
+
+      try {
+        // Fetch conversations with related data
+        const { data: dbConversations, error } = await supabase
+          .from('conversations')
+          .select(`
+            *,
+            post:posts(location_name, content, author:users(display_name)),
+            other_user:users!conversations_participant_2_fkey(display_name),
+            last_message:messages(content, created_at, sender_id)
+          `)
+          .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)
+          .order('created_at', { ascending: false })
+
+        if (error) throw error
+
+        const conversations = (dbConversations || []).map((conv: any) => ({
+          ...mapDbConversation(conv),
+          current_user_id: user.id, // Store for reference
+        }))
+
+        set((state) => {
+          state.conversations = conversations
+          state.isLoading = false
+        })
+      } catch (error) {
+        console.error('Fetch conversations error:', error)
+        set((state) => {
+          state.error = 'Failed to load conversations'
+          state.isLoading = false
+        })
+      }
+    },
+
+    // Send message to Supabase
+    sendMessageToSupabase: async (conversationId: string, content: string) => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) throw new Error('Not authenticated')
+
+      try {
+        const { error } = await supabase
+          .from('messages')
+          .insert({
+            conversation_id: conversationId,
+            sender_id: user.id,
+            content,
+          } as any)
+
+        if (error) throw error
+
+        // Optimistic local update
+        get().sendMessage(conversationId, {
+          text: content,
+          isFromMe: true,
+          timestamp: 'Just now',
+        })
+      } catch (error) {
+        console.error('Send message error:', error)
+        throw error
+      }
+    },
+
+    // Subscribe to realtime messages
+    subscribeToMessages: (conversationId: string) => {
+      const channel = supabase
+        .channel(`messages:${conversationId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            const newMessage = mapDbMessage(payload.new)
+            
+            set((state) => {
+              const conversation = state.conversations.find(
+                (c) => c.id === conversationId
+              )
+              if (conversation) {
+                conversation.messages.push(newMessage)
+                conversation.lastMessage = newMessage.text
+                conversation.isFromMe = newMessage.isFromMe
+                conversation.timestamp = newMessage.timestamp
+              }
+            })
+          }
+        )
+        .subscribe()
+
+      return channel
+    },
+
+    // Mark messages as read
+    markMessagesAsRead: async (conversationId: string) => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      // TODO: Implement read receipts
+      // Type issues with supabase client - revisit
+      console.log('Marking messages as read for', conversationId)
+    },
   })),
 )
