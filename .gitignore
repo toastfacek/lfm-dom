@@ -2,3 +2,4 @@
 *.local
 .claude/
 app/supabase/.temp/
+.vercel
