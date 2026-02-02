@@ -1,11 +1,14 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { useConversationsStore } from '../stores/conversations'
 import { useNavigationStore } from '../stores/navigation'
+import { useAuthStore } from '../stores/auth'
 import { useIsDesktop } from '../hooks/useMediaQuery'
+import { supabase } from '../lib/supabase'
 import type { Message } from '../lib/types'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
 // ChatPage -- threaded message view for a single conversation
@@ -18,13 +21,20 @@ export function ChatPage() {
   const isDesktop = useIsDesktop()
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
+  
+  const [messages, setMessages] = useState<Message[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
   const conversations = useConversationsStore((s) => s.conversations)
   const replyText = useConversationsStore((s) => s.replyText)
   const setReplyText = useConversationsStore((s) => s.setReplyText)
   const sendMessage = useConversationsStore((s) => s.sendMessage)
+  const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
+  const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
+  const user = useAuthStore((s) => s.user)
 
   useEffect(() => { setActiveTab('messages') }, [setActiveTab])
 
@@ -36,38 +46,153 @@ export function ChatPage() {
   // Find conversation by id
   const conversation = conversations.find((c) => c.id === id)
 
+  // Fetch messages from Supabase
+  useEffect(() => {
+    if (!id || !user) {
+      setIsLoading(false)
+      return
+    }
+
+    async function fetchMessages() {
+      setIsLoading(true)
+      
+      // Check if this is a mock/sample conversation
+      if (id?.startsWith('mock-')) {
+        // Use local messages from store
+        const localConv = conversations.find((c) => c.id === id)
+        if (localConv) {
+          setMessages(localConv.messages)
+        }
+        setIsLoading(false)
+        return
+      }
+
+      // Fetch real messages from Supabase
+      if (!id) return
+      
+      const { data, error } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', id)
+        .order('created_at', { ascending: true })
+
+      if (error) {
+        console.error('Fetch messages error:', error)
+      } else if (data) {
+        const mappedMessages: Message[] = data.map((msg: any) => ({
+          id: msg.id,
+          text: msg.content,
+          isFromMe: msg.sender_id === user?.id,
+          timestamp: new Date(msg.created_at).toLocaleTimeString([], {
+            hour: 'numeric',
+            minute: '2-digit',
+          }),
+        }))
+        setMessages(mappedMessages)
+      }
+      
+      setIsLoading(false)
+      
+      // Mark messages as read
+      if (id) {
+        markMessagesAsRead(id)
+      }
+    }
+
+    fetchMessages()
+  }, [id, user, conversations, markMessagesAsRead])
+
+  // Subscribe to realtime messages
+  useEffect(() => {
+    if (!id || !user || id.startsWith('mock-')) return
+
+    const channel = supabase
+      .channel(`messages:${id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${id}`,
+        },
+        (payload) => {
+          const newMsg = payload.new as any
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: newMsg.id,
+              text: newMsg.content,
+              isFromMe: newMsg.sender_id === user?.id,
+              timestamp: new Date(newMsg.created_at).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              }),
+            },
+          ])
+        }
+      )
+      .subscribe()
+
+    realtimeChannelRef.current = channel
+
+    return () => {
+      channel.unsubscribe()
+    }
+  }, [id, user])
+
   // If not found, navigate back
   useEffect(() => {
-    if (!conversation && id && !isDesktop) {
+    if (!conversation && id && !isDesktop && !isLoading) {
       navigate('/messages', { replace: true })
     }
-  }, [conversation, id, navigate, isDesktop])
+  }, [conversation, id, navigate, isDesktop, isLoading])
 
   if (isDesktop) return <Navigate to="/discover" replace />
 
   // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [conversation?.messages.length])
+  }, [messages.length])
 
   // Clear reply text on mount
   useEffect(() => {
     setReplyText('')
   }, [setReplyText])
 
-  const handleSend = useCallback(() => {
-    if (!conversation || !replyText.trim()) return
+  const handleSend = useCallback(async () => {
+    if (!id || !replyText.trim()) return
 
-    const newMsg: Omit<Message, 'id'> = {
-      text: replyText.trim(),
+    const content = replyText.trim()
+    
+    // Optimistic update
+    const optimisticMsg: Message = {
+      id: `temp-${Date.now()}`,
+      text: content,
       isFromMe: true,
       timestamp: 'Just now',
     }
-
-    sendMessage(conversation.id, newMsg)
+    setMessages((prev) => [...prev, optimisticMsg])
     setReplyText('')
     inputRef.current?.focus()
-  }, [conversation, replyText, sendMessage, setReplyText])
+
+    // Send to Supabase if it's a real conversation
+    if (!id.startsWith('mock-')) {
+      try {
+        await sendMessageToSupabase(id, content)
+      } catch (error) {
+        console.error('Send message error:', error)
+        // Remove optimistic message on error
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id))
+      }
+    } else {
+      // Use local store for mock conversations
+      const conv = conversations.find((c) => c.id === id)
+      if (conv) {
+        sendMessage(id, optimisticMsg)
+      }
+    }
+  }, [id, replyText, sendMessageToSupabase, sendMessage, conversations, setReplyText])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -78,6 +203,17 @@ export function ChatPage() {
     },
     [handleSend],
   )
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col h-full bg-warm-50">
+        <Header title="Loading..." onBack={() => navigate('/messages')} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-warm-500">Loading messages...</div>
+        </div>
+      </div>
+    )
+  }
 
   if (!conversation) return null
 
@@ -96,7 +232,7 @@ export function ChatPage() {
       {/* Message list */}
       <div className="flex-1 overflow-y-auto px-5 py-5">
         <div className="space-y-4">
-          {conversation.messages.map((msg, index) => (
+          {messages.map((msg, index) => (
             <motion.div
               key={msg.id}
               initial={{ opacity: 0, y: 8 }}

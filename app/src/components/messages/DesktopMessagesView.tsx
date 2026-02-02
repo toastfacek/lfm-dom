@@ -1,9 +1,12 @@
-import { useRef, useCallback, useEffect } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigationStore } from '../../stores/navigation'
 import { useConversationsStore } from '../../stores/conversations'
+import { useAuthStore } from '../../stores/auth'
 import { EmptyMessages } from '../illustrations/EmptyMessages'
+import { supabase } from '../../lib/supabase'
 import type { Conversation, Message } from '../../lib/types'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
 // MessagesDrawer — right-side drawer overlay for desktop
@@ -18,9 +21,19 @@ export function MessagesDrawer() {
   const openDrawer = useNavigationStore((s) => s.openMessagesDrawer)
 
   const conversations = useConversationsStore((s) => s.conversations)
+  const fetchConversations = useConversationsStore((s) => s.fetchConversations)
   const replyText = useConversationsStore((s) => s.replyText)
   const setReplyText = useConversationsStore((s) => s.setReplyText)
   const sendMessage = useConversationsStore((s) => s.sendMessage)
+  const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
+  const user = useAuthStore((s) => s.user)
+
+  // Fetch conversations on mount if authenticated
+  useEffect(() => {
+    if (user && open) {
+      fetchConversations()
+    }
+  }, [user, open, fetchConversations])
 
   const activeConversation = drawerConversationId
     ? conversations.find((c) => c.id === drawerConversationId) ?? null
@@ -63,7 +76,17 @@ export function MessagesDrawer() {
                 conversation={activeConversation}
                 replyText={replyText}
                 onReplyTextChange={setReplyText}
-                onSend={(msg) => sendMessage(activeConversation.id, msg)}
+                onSend={async (msg) => {
+                  if (activeConversation.id.startsWith('mock-')) {
+                    sendMessage(activeConversation.id, msg)
+                  } else {
+                    try {
+                      await sendMessageToSupabase(activeConversation.id, msg.text)
+                    } catch (error) {
+                      console.error('Send message error:', error)
+                    }
+                  }
+                }}
                 onBack={() => openDrawer()}
                 onClose={close}
               />
@@ -180,10 +203,86 @@ function ChatPanel({
 }) {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
+  
+  const [messages, setMessages] = useState<Message[]>(conversation.messages)
+  const user = useAuthStore((s) => s.user)
+
+  // Fetch messages from Supabase
+  useEffect(() => {
+    if (!conversation.id || !user || conversation.id.startsWith('mock-')) {
+      setMessages(conversation.messages)
+      return
+    }
+
+    async function fetchMessages() {
+      const { data, error } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('conversation_id', conversation.id)
+        .order('created_at', { ascending: true })
+
+      if (error) {
+        console.error('Fetch messages error:', error)
+      } else if (data) {
+        const mappedMessages: Message[] = data.map((msg: any) => ({
+          id: msg.id,
+          text: msg.content,
+          isFromMe: msg.sender_id === user?.id,
+          timestamp: new Date(msg.created_at).toLocaleTimeString([], {
+            hour: 'numeric',
+            minute: '2-digit',
+          }),
+        }))
+        setMessages(mappedMessages)
+      }
+    }
+
+    fetchMessages()
+  }, [conversation.id, user, conversation.messages])
+
+  // Subscribe to realtime messages
+  useEffect(() => {
+    if (!conversation.id || !user || conversation.id.startsWith('mock-')) return
+
+    const channel = supabase
+      .channel(`drawer-messages:${conversation.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${conversation.id}`,
+        },
+        (payload) => {
+          const newMsg = payload.new as any
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: newMsg.id,
+              text: newMsg.content,
+              isFromMe: newMsg.sender_id === user?.id,
+              timestamp: new Date(newMsg.created_at).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              }),
+            },
+          ])
+        }
+      )
+      .subscribe()
+
+    realtimeChannelRef.current = channel
+
+    return () => {
+      channel.unsubscribe()
+    }
+  }, [conversation.id, user])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [conversation.messages.length])
+  }, [messages.length])
 
   useEffect(() => {
     onReplyTextChange('')
@@ -192,7 +291,11 @@ function ChatPanel({
 
   const handleSend = useCallback(() => {
     if (!replyText.trim()) return
-    onSend({ text: replyText.trim(), isFromMe: true, timestamp: 'Just now' })
+    const msg: Omit<Message, 'id'> = { text: replyText.trim(), isFromMe: true, timestamp: 'Just now' }
+    
+    // Optimistic update
+    setMessages((prev) => [...prev, { ...msg, id: `temp-${Date.now()}` }])
+    onSend(msg)
     onReplyTextChange('')
     inputRef.current?.focus()
   }, [replyText, onSend, onReplyTextChange])
@@ -243,7 +346,7 @@ function ChatPanel({
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-5 py-4">
         <div className="space-y-3">
-          {conversation.messages.map((msg, index) => (
+          {messages.map((msg, index) => (
             <motion.div
               key={msg.id}
               initial={{ opacity: 0, y: 6 }}

@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { useConversationsStore } from '../stores/conversations'
 import { useNavigationStore } from '../stores/navigation'
+import { useAuthStore } from '../stores/auth'
 import { EmptyMessages } from '../components/illustrations/EmptyMessages'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 
@@ -16,10 +17,20 @@ export function MessagesPage() {
   const isDesktop = useIsDesktop()
   const conversations = useConversationsStore((s) => s.conversations)
   const setSelectedConversation = useConversationsStore((s) => s.setSelectedConversation)
+  const fetchConversations = useConversationsStore((s) => s.fetchConversations)
+  const isLoading = useConversationsStore((s) => s.isLoading)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
+  const user = useAuthStore((s) => s.user)
 
   useEffect(() => { setActiveTab('messages') }, [setActiveTab])
+
+  // Fetch conversations on mount if authenticated
+  useEffect(() => {
+    if (user) {
+      fetchConversations()
+    }
+  }, [user, fetchConversations])
 
   // Desktop: redirect to discover and open the drawer overlay
   useEffect(() => {
@@ -27,6 +38,18 @@ export function MessagesPage() {
   }, [isDesktop, openMessagesDrawer])
 
   if (isDesktop) return <Navigate to="/discover" replace />
+
+  // Show loading state
+  if (isLoading) {
+    return (
+      <div className="flex flex-col h-full bg-warm-50">
+        <Header title="Messages" />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-warm-500">Loading conversations...</div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full bg-warm-50">
