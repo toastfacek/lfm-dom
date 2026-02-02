@@ -120,43 +120,22 @@ describe('clearAuthError', () => {
   })
 })
 
-describe('initialize — OAuth redirect', () => {
-  it('keeps isLoading true until SIGNED_IN fires on OAuth callback', async () => {
+describe('initialize', () => {
+  it('sets user from getSession and closes auth sheet', async () => {
+    // After PKCE OAuth redirect, createClient() has already exchanged the
+    // code — getSession() returns the session. initialize() should pick it up,
+    // close the auth sheet, and set isLoading to false.
     const { supabase } = await import('../../lib/supabase')
 
-    // Simulate OAuth redirect URL via globalThis.window
-    const origWindow = globalThis.window
-    globalThis.window = {
-      location: { hash: '#access_token=abc123', search: '', origin: 'http://localhost' },
-    } as unknown as Window & typeof globalThis
-
-    // getSession returns null (tokens not yet exchanged)
-    vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
-      data: { session: null },
-      error: null,
-    })
-
-    // Capture the onAuthStateChange callback
-    let authChangeCallback: (event: string, session: unknown) => void
-    vi.mocked(supabase.auth.onAuthStateChange).mockImplementationOnce(((cb: any) => {
-      authChangeCallback = cb
-      return { data: { subscription: { id: 'sub-1', callback: cb, unsubscribe: vi.fn() } } }
-    }) as any)
-
-    // Start initialization (don't await yet)
-    const initPromise = useAuthStore.getState().initialize()
-
-    // Tick to let getSession resolve
-    await new Promise((r) => setTimeout(r, 0))
-
-    // isLoading should still be true — waiting for auth event
-    expect(useAuthStore.getState().isLoading).toBe(true)
-
-    // Simulate the SDK firing SIGNED_IN after processing URL tokens
     const mockSession = {
       access_token: 'tok',
       user: { id: 'user-oauth' },
     }
+
+    vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: { session: mockSession },
+      error: null,
+    } as any)
 
     vi.mocked(supabase.from).mockReturnValue({
       select: vi.fn().mockReturnValue({
@@ -167,16 +146,29 @@ describe('initialize — OAuth redirect', () => {
       insert: vi.fn().mockResolvedValue({ error: null }),
     } as any)
 
-    authChangeCallback!('SIGNED_IN', mockSession)
+    // Auth sheet was open before (e.g. user tried a protected action)
+    useAuthStore.setState({ isAuthSheetOpen: true })
 
-    await initPromise
+    await useAuthStore.getState().initialize()
 
     const state = useAuthStore.getState()
     expect(state.isLoading).toBe(false)
     expect(state.user).toEqual({ id: 'user-oauth' })
     expect(state.isAuthSheetOpen).toBe(false)
+  })
 
-    // Restore
-    globalThis.window = origWindow
+  it('sets isLoading false when no session exists', async () => {
+    const { supabase } = await import('../../lib/supabase')
+
+    vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: { session: null },
+      error: null,
+    })
+
+    await useAuthStore.getState().initialize()
+
+    const state = useAuthStore.getState()
+    expect(state.isLoading).toBe(false)
+    expect(state.user).toBeNull()
   })
 })
