@@ -154,9 +154,9 @@ export function AuthSheet() {
           <input
             type="text"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            placeholder="000000"
-            maxLength={6}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+            placeholder="00000000"
+            maxLength={8}
             className="w-full rounded-xl border border-warm-200 bg-warm-50 px-4 py-3 text-[15px] text-warm-900 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal text-center tracking-widest font-mono text-lg"
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleVerifyCode()
@@ -171,7 +171,7 @@ export function AuthSheet() {
             variant="primary"
             size="lg"
             fullWidth
-            disabled={code.length !== 6 || isVerifying}
+            disabled={code.length < 6 || isVerifying}
             onClick={handleVerifyCode}
             className="text-base shadow-warm-lg mt-4"
           >
