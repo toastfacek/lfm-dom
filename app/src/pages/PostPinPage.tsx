@@ -155,6 +155,7 @@ export function PostPinPage() {
           post_type: 'location',
           verification_question: verificationQuestion.trim() || null,
           verification_answer_hash: verificationAnswer.trim() || null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any)
       
       if (error) throw error

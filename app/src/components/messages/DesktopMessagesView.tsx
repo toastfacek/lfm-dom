@@ -209,6 +209,7 @@ function ChatPanel({
   const user = useAuthStore((s) => s.user)
 
   // Fetch messages from Supabase
+  /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
   useEffect(() => {
     if (!conversation.id || !user || conversation.id.startsWith('mock-')) {
       setMessages(conversation.messages)
@@ -225,6 +226,7 @@ function ChatPanel({
       if (error) {
         console.error('Fetch messages error:', error)
       } else if (data) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const mappedMessages: Message[] = data.map((msg: any) => ({
           id: msg.id,
           text: msg.content,
@@ -240,6 +242,7 @@ function ChatPanel({
 
     fetchMessages()
   }, [conversation.id, user, conversation.messages])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
@@ -256,6 +259,7 @@ function ChatPanel({
           filter: `conversation_id=eq.${conversation.id}`,
         },
         (payload) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newMsg = payload.new as any
           setMessages((prev) => [
             ...prev,

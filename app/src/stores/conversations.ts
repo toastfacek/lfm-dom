@@ -34,7 +34,8 @@ function getNextMessageId(messages: Message[]): string {
 }
 
 // Map DB conversation to frontend type
-function mapDbConversation(dbConv: any, currentUserId: string): Conversation {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): Conversation {
   // Resolve the "other" participant — current user could be either side
   const isParticipant1 = dbConv.participant_1 === currentUserId
   const otherUser = isParticipant1 ? dbConv.p2_user : dbConv.p1_user
@@ -62,7 +63,8 @@ function mapDbConversation(dbConv: any, currentUserId: string): Conversation {
 }
 
 // Map DB message to frontend type
-function mapDbMessage(dbMsg: any): Message {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapDbMessage(dbMsg: Record<string, any>): Message {
   return {
     id: dbMsg.id,
     text: dbMsg.content,
@@ -148,7 +150,8 @@ export const useConversationsStore = create<
 
         if (error) throw error
 
-        const conversations = (dbConversations || []).map((conv: any) =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const conversations = (dbConversations || []).map((conv: Record<string, any>) =>
           mapDbConversation(conv, user.id)
         )
 
@@ -177,6 +180,7 @@ export const useConversationsStore = create<
             conversation_id: conversationId,
             sender_id: user.id,
             content,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           } as any)
 
         if (error) throw error

@@ -52,6 +52,7 @@ export function AuthSheet() {
   const clearAuthError = useAuthStore((s) => s.clearAuthError)
 
   // Reset state when sheet opens
+  /* eslint-disable react-hooks/set-state-in-effect -- intentional modal reset on open */
   useEffect(() => {
     if (isOpen) {
       setStep('email')
@@ -62,6 +63,7 @@ export function AuthSheet() {
       clearAuthError()
     }
   }, [isOpen, clearAuthError])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Desktop: close on Escape
   useEffect(() => {

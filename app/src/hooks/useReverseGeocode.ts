@@ -36,6 +36,7 @@ export function useReverseGeocode(coords: { lat: number; lng: number } | null) {
         timeoutRef.current = null
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally using coords?.lat/lng instead of coords object
   }, [coords?.lat, coords?.lng])
 
   return { place, isLoading }

@@ -47,6 +47,7 @@ export function ChatPage() {
   const conversation = conversations.find((c) => c.id === id)
 
   // Fetch messages from Supabase
+  /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
   useEffect(() => {
     if (!id || !user) {
       setIsLoading(false)
@@ -79,6 +80,7 @@ export function ChatPage() {
       if (error) {
         console.error('Fetch messages error:', error)
       } else if (data) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const mappedMessages: Message[] = data.map((msg: any) => ({
           id: msg.id,
           text: msg.content,
@@ -101,6 +103,7 @@ export function ChatPage() {
 
     fetchMessages()
   }, [id, user, conversations, markMessagesAsRead])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
@@ -117,6 +120,7 @@ export function ChatPage() {
           filter: `conversation_id=eq.${id}`,
         },
         (payload) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newMsg = payload.new as any
           setMessages((prev) => [
             ...prev,
@@ -148,8 +152,6 @@ export function ChatPage() {
     }
   }, [conversation, id, navigate, isDesktop, isLoading])
 
-  if (isDesktop) return <Navigate to="/discover" replace />
-
   // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -164,7 +166,7 @@ export function ChatPage() {
     if (!id || !replyText.trim()) return
 
     const content = replyText.trim()
-    
+
     // Optimistic update
     const optimisticMsg: Message = {
       id: `temp-${Date.now()}`,
@@ -203,6 +205,8 @@ export function ChatPage() {
     },
     [handleSend],
   )
+
+  if (isDesktop) return <Navigate to="/discover" replace />
 
   if (isLoading) {
     return (

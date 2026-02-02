@@ -84,6 +84,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
               await supabase.from('users').insert({
                 id: session.user.id,
                 is_anonymous: false,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               } as any)
             }
             
@@ -126,7 +127,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         if (error) {
           set((state) => { state.authError = error.message })
         }
-      } catch (error) {
+      } catch {
         set((state) => { state.authError = 'Failed to send OTP' })
       }
     },
@@ -150,7 +151,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.isAuthSheetOpen = false
           })
         }
-      } catch (error) {
+      } catch {
         set((state) => { state.authError = 'Invalid code' })
       }
     },

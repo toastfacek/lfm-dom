@@ -45,7 +45,7 @@ export function DiscoverPage() {
   const isDesktopRef = useRef(false)
 
   const isDesktop = useIsDesktop()
-  isDesktopRef.current = isDesktop
+  useEffect(() => { isDesktopRef.current = isDesktop }, [isDesktop])
   const [verifyingPost, setVerifyingPost] = useState<Post | null>(null)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   
@@ -69,6 +69,7 @@ export function DiscoverPage() {
           // Fall back to sample posts
           setLivePosts([])
         } else if (data) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const mappedPosts: Post[] = data.map((p: any) => ({
             id: p.id,
             author: 'Anonymous', // Will be populated from user profile
@@ -111,6 +112,7 @@ export function DiscoverPage() {
           table: 'posts',
         },
         (payload) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newPost = payload.new as any
           // Add new post to the list
           setLivePosts((prev) => [{
@@ -377,12 +379,14 @@ export function DiscoverPage() {
   }, [user, selectedPost, openAuthSheet])
 
   // Resume verification after auth
+  /* eslint-disable react-hooks/set-state-in-effect -- intentional resume after auth */
   useEffect(() => {
     if (user && pendingAction?.type === 'verify' && selectedPost) {
       setVerifyingPost(selectedPost)
       clearPendingAction()
     }
   }, [user, pendingAction, selectedPost, clearPendingAction])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleVerificationSuccess = useCallback((conversationId: string) => {
     setVerifyingPost(null)

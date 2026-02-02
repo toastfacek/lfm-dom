@@ -82,9 +82,9 @@ describe('closeAuthSheet', () => {
 describe('signOut', () => {
   it('clears all auth state', async () => {
     useAuthStore.setState({
-      user: { id: 'user-1' } as any,
-      session: { access_token: 'tok' } as any,
-      profile: { id: 'user-1' } as any,
+      user: { id: 'user-1' } as unknown as import('@supabase/supabase-js').User,
+      session: { access_token: 'tok' } as unknown as import('@supabase/supabase-js').Session,
+      profile: { id: 'user-1' } as unknown as import('../../lib/database.types').Tables<'users'>,
       pendingAction: { type: 'createPost' },
     })
 

@@ -52,6 +52,7 @@ export function PostEstablishmentPage() {
   }, [selectedVenue])
 
   // Debounced search
+  /* eslint-disable react-hooks/set-state-in-effect -- clearing state when query empties */
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
@@ -74,6 +75,7 @@ export function PostEstablishmentPage() {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [query])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleSelectVenue = useCallback(
     (place: GeocodedPlace) => {
