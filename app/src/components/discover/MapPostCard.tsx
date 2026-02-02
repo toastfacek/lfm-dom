@@ -1,9 +1,10 @@
+import { useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '../ui/Button'
 import type { Post } from '../../lib/types'
 
-const SWIPE_THRESHOLD = 60
-const SWIPE_VELOCITY = 300
+const SWIPE_THRESHOLD = 50
+const SWIPE_VELOCITY = 0.3
 
 interface MapPostCardProps {
   post: Post
@@ -29,19 +30,33 @@ export function MapPostCard({
   onWasThisYou,
   swipeable = false,
 }: MapPostCardProps) {
-  const handleDragEnd = (_: unknown, info: { offset: { x: number }; velocity: { x: number } }) => {
-    if (!swipeable) return
-    const { offset, velocity } = info
-    const shouldSwipe =
-      Math.abs(offset.x) > SWIPE_THRESHOLD || Math.abs(velocity.x) > SWIPE_VELOCITY
-    if (shouldSwipe) {
-      if (offset.x > 0 || velocity.x > 0) {
-        onPrev()
-      } else {
-        onNext()
+  const touchStart = useRef<{ x: number; t: number } | null>(null)
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      if (!swipeable) return
+      const touch = e.touches[0]
+      touchStart.current = { x: touch.clientX, t: Date.now() }
+    },
+    [swipeable],
+  )
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent) => {
+      if (!swipeable || !touchStart.current) return
+      const touch = e.changedTouches[0]
+      const dx = touch.clientX - touchStart.current.x
+      const dt = Date.now() - touchStart.current.t
+      const velocity = dt > 0 ? Math.abs(dx) / dt : 0
+      const shouldSwipe = Math.abs(dx) > SWIPE_THRESHOLD || velocity > SWIPE_VELOCITY
+      touchStart.current = null
+      if (shouldSwipe) {
+        if (dx > 0) onPrev()
+        else onNext()
       }
-    }
-  }
+    },
+    [swipeable, onPrev, onNext],
+  )
   const seekingLabel =
     post.seeking === 'female' ? 'a woman' : post.seeking === 'male' ? 'a man' : 'N/A'
   const tagColor =
@@ -59,10 +74,8 @@ export function MapPostCard({
       exit={{ opacity: 0, y: 24 }}
       transition={springConfig}
       onClick={(e) => e.stopPropagation()}
-      drag={swipeable ? 'x' : false}
-      dragConstraints={swipeable ? { left: -120, right: 120 } : undefined}
-      dragElastic={swipeable ? 0.3 : undefined}
-      onDragEnd={handleDragEnd}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
       <div className="bg-white rounded-2xl shadow-warm-lg border border-warm-200 px-6 py-5 relative">
         {/* Close button */}
