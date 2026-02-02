@@ -7,6 +7,7 @@ interface PostCreationState {
   content: string
   seeking: Seeking
   header: string
+  locationName: string
   verificationQuestion: string
   verificationAnswer: string
 }
@@ -19,6 +20,7 @@ interface PostCreationActions {
   setContent: (content: string) => void
   setSeeking: (seeking: Seeking) => void
   setHeader: (header: string) => void
+  setLocationName: (name: string) => void
   setVerificationQuestion: (question: string) => void
   setVerificationAnswer: (answer: string) => void
   resetForm: () => void
@@ -30,6 +32,7 @@ const initialState: PostCreationState = {
   content: '',
   seeking: 'female',
   header: '',
+  locationName: '',
   verificationQuestion: '',
   verificationAnswer: '',
 }
@@ -44,6 +47,7 @@ export const usePostCreationStore = create<
   setContent: (content) => set({ content }),
   setSeeking: (seeking) => set({ seeking }),
   setHeader: (header) => set({ header }),
+  setLocationName: (name) => set({ locationName: name }),
   setVerificationQuestion: (question) =>
     set({ verificationQuestion: question }),
   setVerificationAnswer: (answer) => set({ verificationAnswer: answer }),

@@ -38,21 +38,21 @@ export function BottomSheet({ isOpen, onClose, title, children }: BottomSheetPro
               }
             }}
           >
-            <div className="bg-[#fffcf8] rounded-t-2xl max-h-[85vh] flex flex-col shadow-warm-lg">
+            <div className="bg-white rounded-t-3xl max-h-[85vh] flex flex-col shadow-warm-lg">
               {/* Drag handle */}
               <div className="flex justify-center pt-3 pb-2 shrink-0">
-                <div className="w-10 h-1 rounded-full bg-warm-300" />
+                <div className="w-12 h-1.5 rounded-full bg-warm-300" />
               </div>
 
               {/* Title */}
               {title && (
-                <div className="px-4 pb-3 shrink-0">
-                  <h2 className="text-lg font-brand font-semibold text-warm-900 text-center">{title}</h2>
+                <div className="px-5 pb-3 shrink-0">
+                  <h2 className="text-lg font-semibold text-warm-900 text-center">{title}</h2>
                 </div>
               )}
 
               {/* Content */}
-              <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-8">
                 {children}
               </div>
             </div>

@@ -13,7 +13,7 @@ const tabs: { id: Tab; label: string; path: string; icon: (active: boolean) => R
         height="24"
         viewBox="0 0 24 24"
         fill="none"
-        stroke={active ? '#2f4f4f' : '#b5a898'}
+        stroke={active ? '#2f4f4f' : '#98a1ab'}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -33,7 +33,7 @@ const tabs: { id: Tab; label: string; path: string; icon: (active: boolean) => R
         height="24"
         viewBox="0 0 24 24"
         fill="none"
-        stroke={active ? '#2f4f4f' : '#b5a898'}
+        stroke={active ? '#2f4f4f' : '#98a1ab'}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -55,7 +55,7 @@ const tabs: { id: Tab; label: string; path: string; icon: (active: boolean) => R
         height="24"
         viewBox="0 0 24 24"
         fill="none"
-        stroke={active ? '#2f4f4f' : '#b5a898'}
+        stroke={active ? '#2f4f4f' : '#98a1ab'}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -74,7 +74,7 @@ const tabs: { id: Tab; label: string; path: string; icon: (active: boolean) => R
         height="24"
         viewBox="0 0 24 24"
         fill="none"
-        stroke={active ? '#2f4f4f' : '#b5a898'}
+        stroke={active ? '#2f4f4f' : '#98a1ab'}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -98,7 +98,7 @@ export function TabBar() {
 
   return (
     <nav
-      className="flex items-center justify-around bg-[#fffcf8] border-t border-warm-200"
+      className="flex items-center justify-around bg-white border-t border-warm-200 gap-1 py-2.5 px-4"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       {tabs.map((tab) => {
@@ -107,17 +107,12 @@ export function TabBar() {
           <button
             key={tab.id}
             onClick={() => handleTap(tab)}
-            className={`flex flex-col items-center justify-center gap-0.5 py-2 px-3 flex-1 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-0.5 py-0 px-3 flex-1 transition-colors ${
               isActive ? 'text-teal' : 'text-warm-400'
             }`}
           >
-            <div className="relative">
-              {tab.icon(isActive)}
-              {isActive && (
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-pink" />
-              )}
-            </div>
-            <span className="text-[10px] font-medium leading-tight">{tab.label}</span>
+            {tab.icon(isActive)}
+            <span className={`text-[11px] leading-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>{tab.label}</span>
           </button>
         )
       })}

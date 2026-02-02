@@ -18,7 +18,7 @@ export function EmptyDiscover() {
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        fill="#faf8f5"
+        fill="#f8f9fa"
       />
       <circle cx="48" cy="32" r="5" fill="#fc9dce" />
     </svg>

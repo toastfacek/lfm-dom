@@ -6,13 +6,13 @@ interface HeaderProps {
 
 export function Header({ title, onBack, rightAction }: HeaderProps) {
   return (
-    <header className="flex items-center h-12 px-4 bg-[#fffcf8] border-b border-warm-100 shrink-0 lg:hidden">
+    <header className="flex items-center h-14 px-5 bg-white border-b border-warm-100 shrink-0 lg:hidden">
       {/* Left: back button or spacer */}
       <div className="w-10 flex items-center justify-start">
         {onBack && (
           <button
             onClick={onBack}
-            className="p-1 -ml-1 text-warm-600 active:text-warm-900 transition-colors"
+            className="p-2 -ml-2 text-warm-600 active:text-warm-900 transition-colors"
           >
             <svg
               width="24"
@@ -31,7 +31,7 @@ export function Header({ title, onBack, rightAction }: HeaderProps) {
       </div>
 
       {/* Center: title */}
-      <h1 className="flex-1 text-center font-brand font-bold text-warm-900 text-base truncate">
+      <h1 className="flex-1 text-center font-semibold text-warm-900 text-[17px] truncate">
         {title}
       </h1>
 

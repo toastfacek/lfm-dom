@@ -1,5 +1,5 @@
-export type Seeking = 'male' | 'female'
-export type GenderFilter = 'all' | 'male' | 'female'
+export type Seeking = 'male' | 'female' | 'na'
+export type GenderFilter = 'all' | 'male' | 'female' | 'na'
 export type PostType = 'location' | 'transit'
 export type TransitMode = 'subway' | 'bus' | 'rail' | 'plane'
 

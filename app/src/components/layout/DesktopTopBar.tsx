@@ -1,26 +1,15 @@
-import { useNavigate, useLocation } from 'react-router-dom'
-import { useMapStore } from '../../stores/map'
-import { AVAILABLE_DATES } from '../../lib/constants'
-import type { GenderFilter } from '../../lib/types'
-
-const FILTER_OPTIONS: { value: GenderFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'female', label: 'Looking for women' },
-  { value: 'male', label: 'Looking for men' },
-]
+import { useNavigate } from 'react-router-dom'
+import { useNavigationStore } from '../../stores/navigation'
+import { SearchBar } from '../discover/SearchBar'
 
 export function DesktopTopBar() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const isDiscover = location.pathname === '/discover' || location.pathname === '/'
-
-  const selectedDate = useMapStore((s) => s.selectedDate)
-  const setSelectedDate = useMapStore((s) => s.setSelectedDate)
-  const genderFilter = useMapStore((s) => s.genderFilter)
-  const setGenderFilter = useMapStore((s) => s.setGenderFilter)
+  const messagesDrawerOpen = useNavigationStore((s) => s.messagesDrawerOpen)
+  const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
+  const closeMessagesDrawer = useNavigationStore((s) => s.closeMessagesDrawer)
 
   return (
-    <header className="flex items-center h-[60px] px-8 bg-[#fffcf8] border-b border-warm-200 shrink-0">
+    <header className="flex items-center h-[64px] px-8 bg-white border-b border-warm-200 shrink-0">
       {/* Wordmark */}
       <button
         onClick={() => navigate('/discover')}
@@ -30,78 +19,21 @@ export function DesktopTopBar() {
         <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-12 h-0.5 bg-pink rounded-full" />
       </button>
 
-      {/* Search (placeholder) */}
-      <div className="flex-1 max-w-lg">
-        <div className="flex items-center bg-warm-100/80 rounded-full px-5 py-2.5 border border-warm-200/50">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#b5a898"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="shrink-0"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search locations..."
-            disabled
-            className="bg-transparent border-none outline-none text-sm text-warm-500 placeholder:text-warm-400 ml-3 w-full cursor-not-allowed"
-          />
-        </div>
-      </div>
-
       {/* Spacer */}
       <div className="flex-1 min-w-6" />
 
-      {/* Filters (only on Discover) */}
-      {isDiscover && (
-        <>
-          <div className="flex items-center gap-3 shrink-0 mr-6">
-            {/* Date filter */}
-            <select
-              value={selectedDate ?? ''}
-              onChange={(e) => setSelectedDate(e.target.value || null)}
-              className="text-[13px] bg-warm-50 border border-warm-200 rounded-lg px-3.5 py-2 text-warm-700 focus:outline-none focus:ring-2 focus:ring-teal/30 cursor-pointer"
-            >
-              <option value="">All dates</option>
-              {AVAILABLE_DATES.map((date) => (
-                <option key={date} value={date}>
-                  {date}
-                </option>
-              ))}
-            </select>
+      {/* Search */}
+      <SearchBar className="w-full max-w-lg shrink-0" />
 
-            {/* Gender filter */}
-            <select
-              value={genderFilter}
-              onChange={(e) => setGenderFilter(e.target.value as GenderFilter)}
-              className="text-[13px] bg-warm-50 border border-warm-200 rounded-lg px-3.5 py-2 text-warm-700 focus:outline-none focus:ring-2 focus:ring-teal/30 cursor-pointer"
-            >
-              {FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Divider */}
-          <div className="h-7 w-px bg-warm-200 shrink-0 mr-6" />
-        </>
-      )}
+      {/* Spacer */}
+      <div className="flex-1 min-w-6" />
 
       {/* Actions */}
       <div className="flex items-center gap-3 shrink-0">
         {/* Drop Pin */}
         <button
           onClick={() => navigate('/post/pin')}
-          className="flex items-center gap-2.5 px-7 py-3 rounded-xl text-sm font-semibold text-teal bg-pink-50 border border-pink-100 hover:bg-pink-100 transition-colors"
+          className="flex items-center gap-2.5 px-7 py-3.5 rounded-2xl text-sm font-semibold text-teal bg-pink-50 border border-pink-100 hover:bg-pink-100 transition-colors"
         >
           <svg
             width="16"
@@ -121,8 +53,12 @@ export function DesktopTopBar() {
 
         {/* Messages */}
         <button
-          onClick={() => navigate('/messages')}
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-warm-500 hover:text-teal hover:bg-warm-100 transition-colors"
+          onClick={() => messagesDrawerOpen ? closeMessagesDrawer() : openMessagesDrawer()}
+          className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+            messagesDrawerOpen
+              ? 'text-teal bg-warm-100'
+              : 'text-warm-500 hover:text-teal hover:bg-warm-100'
+          }`}
           aria-label="Messages"
         >
           <svg
