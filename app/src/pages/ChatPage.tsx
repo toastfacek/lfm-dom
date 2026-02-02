@@ -30,11 +30,11 @@ export function ChatPage() {
 
   // Desktop: redirect to discover and open drawer to this conversation
   useEffect(() => {
-    if (isDesktop && id) openMessagesDrawer(Number(id))
+    if (isDesktop && id) openMessagesDrawer(id)
   }, [isDesktop, id, openMessagesDrawer])
 
   // Find conversation by id
-  const conversation = conversations.find((c) => c.id === Number(id))
+  const conversation = conversations.find((c) => c.id === id)
 
   // If not found, navigate back
   useEffect(() => {

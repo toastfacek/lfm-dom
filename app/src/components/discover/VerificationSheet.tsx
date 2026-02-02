@@ -9,7 +9,7 @@ interface VerificationSheetProps {
   post: Post
   isOpen: boolean
   onClose: () => void
-  onSuccess: (conversationId: number) => void
+  onSuccess: (conversationId: string) => void
 }
 
 const spring = { type: 'spring' as const, damping: 28, stiffness: 300 }
@@ -24,7 +24,7 @@ export function VerificationSheet({
   const [step, setStep] = useState<'form' | 'success'>('form')
   const [answer, setAnswer] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [conversationId, setConversationId] = useState<number | null>(null)
+  const [conversationId, setConversationId] = useState<string | null>(null)
 
   // Reset state when sheet opens
   useEffect(() => {
