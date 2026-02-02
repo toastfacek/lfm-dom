@@ -41,8 +41,10 @@ export function DiscoverPage() {
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markersRef = useRef<mapboxgl.Marker[]>([])
   const markerElementsRef = useRef<Map<number, HTMLDivElement>>(new Map())
+  const isDesktopRef = useRef(false)
 
   const isDesktop = useIsDesktop()
+  isDesktopRef.current = isDesktop
   const [verifyingPost, setVerifyingPost] = useState<Post | null>(null)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
@@ -158,6 +160,7 @@ export function DiscoverPage() {
         const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
         setActivePostIndex(idx >= 0 ? idx : null)
         map.flyTo({ center: [post.lng, post.lat], zoom: 15, duration: 800 })
+        if (!isDesktopRef.current) setShowFeedPanel(true)
       })
 
       markerElementsRef.current.set(post.id, el)
@@ -168,7 +171,7 @@ export function DiscoverPage() {
 
       markersRef.current.push(marker)
     })
-  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex])
+  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex, setShowFeedPanel])
 
   useEffect(() => {
     // Wait for map to be loaded before adding markers
