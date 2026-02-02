@@ -12,8 +12,15 @@ interface ConversationsState {
 interface ConversationsActions {
   setSelectedConversation: (conversation: Conversation | null) => void
   setReplyText: (text: string) => void
-  sendMessage: (conversationId: number, message: Omit<Message, 'id'>) => void
+  sendMessage: (conversationId: string, message: Omit<Message, 'id'>) => void
   addConversation: (conversation: Conversation) => void
+}
+
+// Generate next message ID as string
+function getNextMessageId(messages: Message[]): string {
+  if (messages.length === 0) return '1'
+  const maxId = Math.max(...messages.map((m) => parseInt(m.id, 10)))
+  return String(maxId + 1)
 }
 
 export const useConversationsStore = create<
@@ -43,10 +50,7 @@ export const useConversationsStore = create<
 
         const newMessage: Message = {
           ...message,
-          id:
-            conversation.messages.length > 0
-              ? Math.max(...conversation.messages.map((m) => m.id)) + 1
-              : 1,
+          id: getNextMessageId(conversation.messages),
         }
 
         conversation.messages.push(newMessage)

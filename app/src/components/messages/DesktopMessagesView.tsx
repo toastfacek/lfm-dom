@@ -91,7 +91,7 @@ function ConversationListPanel({
   onClose,
 }: {
   conversations: Conversation[]
-  onSelect: (id: number) => void
+  onSelect: (id: string) => void
   onClose: () => void
 }) {
   return (

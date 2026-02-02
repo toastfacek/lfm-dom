@@ -44,9 +44,8 @@ export function PostRail({
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            const postId = Number(
-              (entry.target as HTMLElement).dataset.postId,
-            )
+            const postId = (entry.target as HTMLElement).dataset.postId
+            if (!postId) continue
             const post = posts.find((p) => p.id === postId)
             if (post) onFocusPost(post)
             break

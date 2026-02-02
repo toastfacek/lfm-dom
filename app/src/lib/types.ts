@@ -12,7 +12,7 @@ export type RailStation = 'Grand Central Terminal' | 'LIRR'
 export type AirportCode = 'LGA' | 'JFK' | 'EWR'
 
 export interface Post {
-  id: number
+  id: string
   author: string
   seeking: Seeking
   location: string
@@ -39,14 +39,14 @@ export interface PostCluster {
 }
 
 export interface Message {
-  id: number
+  id: string
   text: string
   isFromMe: boolean
   timestamp: string
 }
 
 export interface Conversation {
-  id: number
+  id: string
   otherPerson: string
   location: string
   lastMessage: string

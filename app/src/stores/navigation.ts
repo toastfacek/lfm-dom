@@ -7,14 +7,14 @@ interface NavigationState {
   activeTab: Tab
   createPostMode: CreatePostMode
   messagesDrawerOpen: boolean
-  drawerConversationId: number | null
+  drawerConversationId: string | null
 }
 
 interface NavigationActions {
   setActiveTab: (tab: Tab) => void
   setCreatePostMode: (mode: CreatePostMode) => void
   resetPostFlow: () => void
-  openMessagesDrawer: (conversationId?: number) => void
+  openMessagesDrawer: (conversationId?: string) => void
   closeMessagesDrawer: () => void
 }
 

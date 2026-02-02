@@ -38,7 +38,7 @@ export function DiscoverPage() {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markersRef = useRef<mapboxgl.Marker[]>([])
-  const markerElementsRef = useRef<Map<number, HTMLDivElement>>(new Map())
+  const markerElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const isDesktopRef = useRef(false)
 
   const isDesktop = useIsDesktop()
@@ -69,18 +69,20 @@ export function DiscoverPage() {
     let base: Post[]
 
     if (isSearchActive && searchResults.length > 0) {
-      // Map search result UUIDs → SAMPLE_POST numeric IDs.
+      // Map search result UUIDs → SAMPLE_POST string IDs.
       // Seed uses deterministic UUIDs: 10000000-0000-0000-0000-{id padded to 12}.
-      // Extract trailing digits to recover the legacy numeric ID.
+      // Extract trailing digits and convert to string to match post IDs.
       const resultIds = new Set(
         searchResults.map((r) => {
           const trailing = r.id.split('-').pop() ?? ''
-          return parseInt(trailing, 10)
-        }).filter((n) => !isNaN(n))
+          const num = parseInt(trailing, 10)
+          return String(num)
+        }).filter((id) => id !== 'NaN')
       )
       const idOrder = searchResults.map((r) => {
         const trailing = r.id.split('-').pop() ?? ''
-        return parseInt(trailing, 10)
+        const num = parseInt(trailing, 10)
+        return String(num)
       })
       base = SAMPLE_POSTS.filter((p) => resultIds.has(p.id))
       base.sort((a, b) => idOrder.indexOf(a.id) - idOrder.indexOf(b.id))
@@ -283,7 +285,7 @@ export function DiscoverPage() {
     setVerifyingPost(selectedPost)
   }, [selectedPost])
 
-  const handleVerificationSuccess = useCallback((conversationId: number) => {
+  const handleVerificationSuccess = useCallback((conversationId: string) => {
     setVerifyingPost(null)
     setSelectedPost(null)
     setActivePostIndex(null)

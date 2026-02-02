@@ -13,16 +13,16 @@ import { useConversationsStore } from '../stores/conversations'
 export async function submitVerification(
   post: Post,
   _answer: string,
-): Promise<{ conversationId: number }> {
+): Promise<{ conversationId: string }> {
   // Simulate network latency so the loading state is visible
   await new Promise((resolve) => setTimeout(resolve, 600))
 
   const store = useConversationsStore.getState()
   const maxId = store.conversations.reduce(
-    (max, c) => Math.max(max, c.id),
+    (max, c) => Math.max(max, parseInt(c.id, 10)),
     0,
   )
-  const conversationId = maxId + 1
+  const conversationId = String(maxId + 1)
 
   store.addConversation({
     id: conversationId,
@@ -37,7 +37,7 @@ export async function submitVerification(
     },
     messages: [
       {
-        id: 1,
+        id: '1',
         text: post.content,
         isFromMe: false,
         timestamp: 'Just now',
