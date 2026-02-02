@@ -1,8 +1,8 @@
 import { create } from 'zustand'
-import type { GenderFilter, Post, PostCluster, TransitMode } from '../lib/types'
+import type { DateFilter, GenderFilter, Post, PostCluster, TransitMode } from '../lib/types'
 
 interface MapState {
-  selectedDate: string | null
+  selectedDate: DateFilter
   genderFilter: GenderFilter
   selectedPost: Post | null
   selectedCluster: PostCluster | null
@@ -14,7 +14,7 @@ interface MapState {
 }
 
 interface MapActions {
-  setSelectedDate: (date: string | null) => void
+  setSelectedDate: (date: DateFilter) => void
   setGenderFilter: (filter: GenderFilter) => void
   setSelectedPost: (post: Post | null) => void
   setSelectedCluster: (cluster: PostCluster | null) => void
@@ -28,7 +28,7 @@ interface MapActions {
 }
 
 export const useMapStore = create<MapState & MapActions>((set) => ({
-  selectedDate: null,
+  selectedDate: 'all',
   genderFilter: 'all',
   selectedPost: null,
   selectedCluster: null,

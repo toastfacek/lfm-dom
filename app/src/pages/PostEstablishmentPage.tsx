@@ -4,7 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { Button } from '../components/ui/Button'
 import { usePostCreationStore } from '../stores/postCreation'
+import { useAuthStore } from '../stores/auth'
 import { searchPlaces, type GeocodedPlace } from '../lib/mapbox-geocoding'
+import { supabase } from '../lib/supabase'
+import { embedPost } from '../lib/embed-post'
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || ''
 
@@ -93,14 +96,50 @@ export function PostEstablishmentPage() {
   }, [setLocationName, setDroppedPin])
 
   const charLimit = 500
-  const canPublish =
-    selectedVenue && locationName.trim().length > 0 && content.trim().length > 0
+  const [isPublishing, setIsPublishing] = useState(false)
+  const user = useAuthStore((s) => s.user)
 
-  const handlePublish = useCallback(() => {
-    alert('Post published! (Backend coming soon)')
-    resetForm()
-    navigate('/discover')
-  }, [resetForm, navigate])
+  const canPublish =
+    selectedVenue && locationName.trim().length > 0 && content.trim().length > 0 && !isPublishing
+
+  const handlePublish = useCallback(async () => {
+    if (!canPublish || !user || !selectedVenue) return
+
+    setIsPublishing(true)
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: newPost, error } = await (supabase
+        .from('posts')
+        .insert({
+          author_id: user.id,
+          content: content.trim(),
+          seeking: seeking,
+          location_name: locationName.trim(),
+          location_point: `POINT(${selectedVenue.lng} ${selectedVenue.lat})`,
+          post_type: 'establishment',
+          verification_question: verificationQuestion.trim() || null,
+          verification_answer_hash: verificationAnswer.trim() || null,
+        } as any)
+        .select('id')
+        .single() as unknown as Promise<{ data: { id: string } | null; error: any }>)
+
+      if (error) throw error
+
+      // Fire-and-forget: generate embedding for search
+      if (newPost?.id) {
+        embedPost(newPost.id, content.trim())
+      }
+
+      resetForm()
+      navigate('/discover')
+    } catch (error) {
+      console.error('Publish error:', error)
+      alert('Failed to publish post. Please try again.')
+    } finally {
+      setIsPublishing(false)
+    }
+  }, [canPublish, user, selectedVenue, content, seeking, locationName, verificationQuestion, verificationAnswer, resetForm, navigate])
 
   // Static map image URL
   const staticMapUrl = selectedVenue
@@ -349,7 +388,7 @@ export function PostEstablishmentPage() {
             disabled={!canPublish}
             onClick={handlePublish}
           >
-            Publish
+            {isPublishing ? 'Publishing...' : 'Publish'}
           </Button>
         </div>
       </div>

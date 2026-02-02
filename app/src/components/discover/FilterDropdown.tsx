@@ -1,14 +1,20 @@
 import { useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useMapStore } from '../../stores/map'
-import { AVAILABLE_DATES } from '../../lib/constants'
-import type { GenderFilter } from '../../lib/types'
+import type { GenderFilter, DateFilter } from '../../lib/types'
 
-const FILTER_OPTIONS: { value: GenderFilter; label: string }[] = [
+const GENDER_OPTIONS: { value: GenderFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'female', label: 'Looking for women' },
   { value: 'male', label: 'Looking for men' },
   { value: 'na', label: 'N/A' },
+]
+
+const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
+  { value: 'all', label: 'All dates' },
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '3d', label: 'Last 3 days' },
+  { value: '7d', label: 'Last 7 days' },
 ]
 
 export function FilterDropdown() {
@@ -21,7 +27,7 @@ export function FilterDropdown() {
 
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const hasActiveFilter = genderFilter !== 'all' || selectedDate !== null
+  const hasActiveFilter = genderFilter !== 'all' || selectedDate !== 'all'
 
   // Click-outside to dismiss (used on desktop; mobile uses map overlay)
   useEffect(() => {
@@ -77,7 +83,7 @@ export function FilterDropdown() {
             <div className="px-5 pt-2 pb-1 text-[11px] font-semibold text-warm-400 uppercase tracking-wider">
               Seeking
             </div>
-            {FILTER_OPTIONS.map((opt) => (
+            {GENDER_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => {
@@ -99,33 +105,20 @@ export function FilterDropdown() {
             <div className="px-5 pt-2 pb-1 text-[11px] font-semibold text-warm-400 uppercase tracking-wider">
               Date
             </div>
-            <button
-              onClick={() => {
-                setSelectedDate(null)
-                setShowFilterMenu(false)
-              }}
-              className={`w-full text-left px-5 py-3 text-sm transition-colors ${
-                selectedDate === null
-                  ? 'text-teal font-semibold bg-pink-50'
-                  : 'text-warm-700 active:bg-warm-50'
-              }`}
-            >
-              All dates
-            </button>
-            {AVAILABLE_DATES.map((date) => (
+            {DATE_OPTIONS.map((opt) => (
               <button
-                key={date}
+                key={opt.value}
                 onClick={() => {
-                  setSelectedDate(date)
+                  setSelectedDate(opt.value)
                   setShowFilterMenu(false)
                 }}
                 className={`w-full text-left px-5 py-3 text-sm transition-colors ${
-                  selectedDate === date
+                  selectedDate === opt.value
                     ? 'text-teal font-semibold bg-pink-50'
                     : 'text-warm-700 active:bg-warm-50'
                 }`}
               >
-                {date}
+                {opt.label}
               </button>
             ))}
           </motion.div>

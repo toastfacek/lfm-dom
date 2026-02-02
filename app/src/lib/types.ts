@@ -1,5 +1,6 @@
 export type Seeking = 'male' | 'female' | 'na'
 export type GenderFilter = 'all' | 'male' | 'female' | 'na'
+export type DateFilter = 'all' | '24h' | '3d' | '7d'
 export type PostType = 'location' | 'transit'
 export type TransitMode = 'subway' | 'bus' | 'rail' | 'plane'
 
@@ -19,6 +20,7 @@ export interface Post {
   lat: number
   lng: number
   date: string
+  createdAt?: string
   content: string
   header?: string
   postType: PostType

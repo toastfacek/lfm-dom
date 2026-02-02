@@ -25,6 +25,7 @@ export function VerificationSheet({
   const [answer, setAnswer] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
+  const [verificationError, setVerificationError] = useState<string | null>(null)
 
   // Reset state when sheet opens
   /* eslint-disable react-hooks/set-state-in-effect -- intentional modal reset on open */
@@ -34,6 +35,7 @@ export function VerificationSheet({
       setAnswer('')
       setIsSubmitting(false)
       setConversationId(null)
+      setVerificationError(null)
     }
   }, [isOpen])
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -51,10 +53,19 @@ export function VerificationSheet({
   const handleSubmit = useCallback(async () => {
     if (!answer.trim() || isSubmitting) return
     setIsSubmitting(true)
-    const result = await submitVerification(post, answer)
-    setConversationId(result.conversationId)
-    setStep('success')
-    setIsSubmitting(false)
+    setVerificationError(null)
+    try {
+      const result = await submitVerification(post, answer)
+      setConversationId(result.conversationId)
+      setStep('success')
+    } catch (err) {
+      console.error('Verification submit error:', err)
+      setVerificationError(
+        err instanceof Error ? err.message : 'Something went wrong. Please try again.'
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }, [answer, isSubmitting, post])
 
   const handleSendMessage = useCallback(() => {
@@ -126,6 +137,10 @@ export function VerificationSheet({
           >
             {isSubmitting ? 'Sending...' : 'That Was Me'}
           </Button>
+
+          {verificationError && (
+            <p className="text-red-500 text-sm text-center mt-2">{verificationError}</p>
+          )}
         </motion.div>
       ) : (
         <motion.div

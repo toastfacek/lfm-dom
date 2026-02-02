@@ -19,6 +19,27 @@ import type { Post } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
+// Relative date formatting for post timestamps
+// ---------------------------------------------------------------------------
+function formatPostDate(createdAt: string): string {
+  const date = new Date(createdAt)
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffMins = Math.floor(diffMs / 60_000)
+
+  if (diffMins < 60) return 'Just now'
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const postDay = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const diffDays = Math.floor((today.getTime() - postDay.getTime()) / 86_400_000)
+
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Yesterday'
+  if (diffDays < 7) return date.toLocaleDateString('en-US', { weekday: 'long' })
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+// ---------------------------------------------------------------------------
 // Mapbox access token -- replace with your own token
 // ---------------------------------------------------------------------------
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
@@ -77,7 +98,8 @@ export function DiscoverPage() {
             location: p.location_name || 'Unknown location',
             lat: p.location_point ? parseFloat(p.location_point.coordinates[1]) : 0,
             lng: p.location_point ? parseFloat(p.location_point.coordinates[0]) : 0,
-            date: 'Today', // TODO: Format from created_at
+            date: p.created_at ? formatPostDate(p.created_at) : 'Today',
+            createdAt: p.created_at || undefined,
             content: p.content,
             header: p.header,
             postType: p.post_type,
@@ -177,7 +199,12 @@ export function DiscoverPage() {
     }
 
     return base.filter((p) => {
-      if (selectedDate && p.date !== selectedDate) return false
+      if (selectedDate !== 'all' && p.createdAt) {
+        const postTime = new Date(p.createdAt).getTime()
+        const now = Date.now()
+        const hours = selectedDate === '24h' ? 24 : selectedDate === '3d' ? 72 : 168
+        if (now - postTime > hours * 3_600_000) return false
+      }
       if (genderFilter !== 'all' && p.seeking !== genderFilter) return false
       return true
     })

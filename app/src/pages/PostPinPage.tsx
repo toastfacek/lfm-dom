@@ -10,6 +10,7 @@ import { useAuthStore } from '../stores/auth'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { useReverseGeocode } from '../hooks/useReverseGeocode'
 import { supabase } from '../lib/supabase'
+import { embedPost } from '../lib/embed-post'
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
 
@@ -144,7 +145,8 @@ export function PostPinPage() {
     
     try {
       // Create the post in Supabase
-      const { error } = await supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: newPost, error } = await (supabase
         .from('posts')
         .insert({
           author_id: user.id,
@@ -155,13 +157,16 @@ export function PostPinPage() {
           post_type: 'location',
           verification_question: verificationQuestion.trim() || null,
           verification_answer_hash: verificationAnswer.trim() || null,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any)
-      
+        .select('id')
+        .single() as unknown as Promise<{ data: { id: string } | null; error: any }>)
+
       if (error) throw error
-      
-      // TODO: Call embed-text edge function to generate embeddings
-      // This can be done via a database trigger or queued job
+
+      // Fire-and-forget: generate embedding for search
+      if (newPost?.id) {
+        embedPost(newPost.id, content.trim())
+      }
       
       resetForm()
       navigate('/discover')
