@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useNavigationStore } from '../../stores/navigation'
+import { useAuthStore } from '../../stores/auth'
 import type { Tab } from '../../lib/types'
 
 const tabs: { id: Tab; label: string; path: string; icon: (active: boolean) => React.ReactNode }[] = [
@@ -90,8 +91,15 @@ export function TabBar() {
   const activeTab = useNavigationStore((s) => s.activeTab)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   function handleTap(tab: (typeof tabs)[number]) {
+    // Gate messages tab with auth
+    if (tab.id === 'messages' && !user) {
+      openAuthSheet({ type: 'viewMessages' })
+      return
+    }
     setActiveTab(tab.id)
     navigate(tab.path)
   }

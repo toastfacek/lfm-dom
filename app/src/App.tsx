@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { DiscoverPage } from './pages/DiscoverPage'
@@ -7,8 +8,14 @@ import { PostEstablishmentPage } from './pages/PostEstablishmentPage'
 import { MessagesPage } from './pages/MessagesPage'
 import { ChatPage } from './pages/ChatPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { useAuthStore } from './stores/auth'
 
 export default function App() {
+  // Initialize auth on mount
+  useEffect(() => {
+    useAuthStore.getState().initialize()
+  }, [])
+
   return (
     <AppShell>
       <Routes>

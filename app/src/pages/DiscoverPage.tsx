@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useMapStore } from '../stores/map'
 import { useNavigationStore } from '../stores/navigation'
 import { useSearchStore } from '../stores/search'
+import { useAuthStore } from '../stores/auth'
 import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { SAMPLE_POSTS } from '../lib/constants'
@@ -281,9 +282,26 @@ export function DiscoverPage() {
   }, [isDesktop, selectedPost, handlePrevPost, handleNextPost, handleCloseCard])
 
   // ----- handle "Was This You?" -----
+  const user = useAuthStore((s) => s.user)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
+  const pendingAction = useAuthStore((s) => s.pendingAction)
+  const clearPendingAction = useAuthStore((s) => s.clearPendingAction)
+
   const handleWasThisYou = useCallback(() => {
+    if (!user) {
+      openAuthSheet({ type: 'verify' })
+      return
+    }
     setVerifyingPost(selectedPost)
-  }, [selectedPost])
+  }, [user, selectedPost, openAuthSheet])
+
+  // Resume verification after auth
+  useEffect(() => {
+    if (user && pendingAction?.type === 'verify' && selectedPost) {
+      setVerifyingPost(selectedPost)
+      clearPendingAction()
+    }
+  }, [user, pendingAction, selectedPost, clearPendingAction])
 
   const handleVerificationSuccess = useCallback((conversationId: string) => {
     setVerifyingPost(null)

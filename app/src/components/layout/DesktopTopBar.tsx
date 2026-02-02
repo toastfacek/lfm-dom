@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useNavigationStore } from '../../stores/navigation'
+import { useAuthStore } from '../../stores/auth'
 import { SearchBar } from '../discover/SearchBar'
 
 export function DesktopTopBar() {
@@ -7,6 +8,8 @@ export function DesktopTopBar() {
   const messagesDrawerOpen = useNavigationStore((s) => s.messagesDrawerOpen)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
   const closeMessagesDrawer = useNavigationStore((s) => s.closeMessagesDrawer)
+  const user = useAuthStore((s) => s.user)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   return (
     <header className="flex items-center h-[64px] px-8 bg-white border-b border-warm-200 shrink-0">
@@ -32,7 +35,13 @@ export function DesktopTopBar() {
       <div className="flex items-center gap-3 shrink-0">
         {/* Drop Pin */}
         <button
-          onClick={() => navigate('/post/pin')}
+          onClick={() => {
+            if (!user) {
+              openAuthSheet({ type: 'createPost' })
+              return
+            }
+            navigate('/post/pin')
+          }}
           className="flex items-center gap-2.5 px-7 py-3.5 rounded-2xl text-sm font-semibold text-teal bg-pink-50 border border-pink-100 hover:bg-pink-100 transition-colors"
         >
           <svg

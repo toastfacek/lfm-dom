@@ -1,6 +1,7 @@
 import { TabBar } from './TabBar'
 import { DesktopTopBar } from './DesktopTopBar'
 import { MessagesDrawer } from '../messages/DesktopMessagesView'
+import { AuthSheet } from '../auth/AuthSheet'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -23,6 +24,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="lg:hidden">
         <TabBar />
       </div>
+
+      {/* Auth modal/sheet (available everywhere) */}
+      <AuthSheet />
     </div>
   )
 }
