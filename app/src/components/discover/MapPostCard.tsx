@@ -2,6 +2,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '../ui/Button'
 import type { Post } from '../../lib/types'
 
+const SWIPE_THRESHOLD = 60
+const SWIPE_VELOCITY = 300
+
 interface MapPostCardProps {
   post: Post
   currentIndex: number
@@ -10,6 +13,8 @@ interface MapPostCardProps {
   onNext: () => void
   onClose: () => void
   onWasThisYou: () => void
+  /** Enable swipe left/right to navigate between posts (mobile) */
+  swipeable?: boolean
 }
 
 const springConfig = { type: 'spring' as const, damping: 26, stiffness: 300 }
@@ -22,7 +27,21 @@ export function MapPostCard({
   onNext,
   onClose,
   onWasThisYou,
+  swipeable = false,
 }: MapPostCardProps) {
+  const handleDragEnd = (_: unknown, info: { offset: { x: number }; velocity: { x: number } }) => {
+    if (!swipeable) return
+    const { offset, velocity } = info
+    const shouldSwipe =
+      Math.abs(offset.x) > SWIPE_THRESHOLD || Math.abs(velocity.x) > SWIPE_VELOCITY
+    if (shouldSwipe) {
+      if (offset.x > 0 || velocity.x > 0) {
+        onPrev()
+      } else {
+        onNext()
+      }
+    }
+  }
   const seekingLabel =
     post.seeking === 'female' ? 'a woman' : post.seeking === 'male' ? 'a man' : 'N/A'
   const tagColor =
@@ -40,6 +59,10 @@ export function MapPostCard({
       exit={{ opacity: 0, y: 24 }}
       transition={springConfig}
       onClick={(e) => e.stopPropagation()}
+      drag={swipeable ? 'x' : false}
+      dragConstraints={swipeable ? { left: -120, right: 120 } : undefined}
+      dragElastic={swipeable ? 0.3 : undefined}
+      onDragEnd={handleDragEnd}
     >
       <div className="bg-white rounded-2xl shadow-warm-lg border border-warm-200 px-6 py-5 relative">
         {/* Close button */}

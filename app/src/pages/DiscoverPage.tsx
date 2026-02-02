@@ -9,8 +9,6 @@ import { useSearchStore } from '../stores/search'
 import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { SAMPLE_POSTS } from '../lib/constants'
-import { FeedToggleButton } from '../components/discover/FeedToggleButton'
-import { PostRail } from '../components/discover/PostRail'
 import { MapPostCard } from '../components/discover/MapPostCard'
 import { FilterDropdown } from '../components/discover/FilterDropdown'
 import { SearchBar } from '../components/discover/SearchBar'
@@ -61,9 +59,6 @@ export function DiscoverPage() {
   const setSelectedPost = useMapStore((s) => s.setSelectedPost)
   const activePostIndex = useMapStore((s) => s.activePostIndex)
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
-  const showFeedPanel = useMapStore((s) => s.showFeedPanel)
-  const toggleFeedPanel = useMapStore((s) => s.toggleFeedPanel)
-  const setShowFeedPanel = useMapStore((s) => s.setShowFeedPanel)
 
   // Keep navigation store in sync
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
@@ -160,7 +155,6 @@ export function DiscoverPage() {
         const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
         setActivePostIndex(idx >= 0 ? idx : null)
         map.flyTo({ center: [post.lng, post.lat], zoom: 15, duration: 800 })
-        if (!isDesktopRef.current) setShowFeedPanel(true)
       })
 
       markerElementsRef.current.set(post.id, el)
@@ -171,7 +165,7 @@ export function DiscoverPage() {
 
       markersRef.current.push(marker)
     })
-  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex, setShowFeedPanel])
+  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex])
 
   useEffect(() => {
     // Wait for map to be loaded before adding markers
@@ -216,13 +210,6 @@ export function DiscoverPage() {
       }
     }
   }, [selectedPost, searchResults, isSearchActive, filteredPosts])
-
-  // ----- auto-open feed panel on mobile when search results arrive -----
-  useEffect(() => {
-    if (!isDesktop && isSearchActive && searchResults.length > 0) {
-      setShowFeedPanel(true)
-    }
-  }, [isDesktop, isSearchActive, searchResults, setShowFeedPanel])
 
   // ----- dismiss card if filter removes selected post -----
   useEffect(() => {
@@ -275,23 +262,6 @@ export function DiscoverPage() {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isDesktop, selectedPost, handlePrevPost, handleNextPost, handleCloseCard])
-
-  // ----- handle feed post selection (mobile PostRail) -----
-  const handleFeedPostSelect = useCallback((post: Post) => {
-    setSelectedPost(post)
-    const map = mapRef.current
-    if (map) {
-      map.flyTo({ center: [post.lng, post.lat], zoom: 15, duration: 800 })
-    }
-  }, [setSelectedPost])
-
-  // ----- handle scroll-based focus (PostRail IntersectionObserver) -----
-  const handleFocusPost = useCallback((post: Post) => {
-    const map = mapRef.current
-    if (map) {
-      map.flyTo({ center: [post.lng, post.lat], zoom: 14, duration: 600 })
-    }
-  }, [])
 
   // ----- handle "Was This You?" -----
   const handleWasThisYou = useCallback(() => {
@@ -376,28 +346,20 @@ export function DiscoverPage() {
       {/* Map */}
       <div
         className="flex-1 relative"
-        onClick={() => { if (isDesktop && selectedPost) handleCloseCard() }}
+        onClick={() => { if (selectedPost) handleCloseCard() }}
       >
         <div ref={mapContainerRef} className="w-full h-full" />
 
-        {/* Feed toggle button — mobile only */}
-        <FeedToggleButton
-          className="lg:hidden"
-          postCount={filteredPosts.length}
-          isOpen={showFeedPanel}
-          onToggle={toggleFeedPanel}
-        />
-
-        {/* Desktop: floating filter button on map */}
+        {/* Floating filter button on map — desktop only */}
         {isDesktop && (
           <div className="absolute top-4 right-4 z-10" onClick={(e) => e.stopPropagation()}>
             <FilterDropdown />
           </div>
         )}
 
-        {/* Desktop: card popover at bottom-center */}
+        {/* Card popover at bottom-center — desktop: popover; mobile: swipeable card */}
         <AnimatePresence>
-          {isDesktop && selectedPost && (
+          {selectedPost && (
             <MapPostCard
               post={selectedPost}
               currentIndex={currentIndex}
@@ -406,12 +368,13 @@ export function DiscoverPage() {
               onNext={handleNextPost}
               onClose={handleCloseCard}
               onWasThisYou={handleWasThisYou}
+              swipeable={!isDesktop}
             />
           )}
         </AnimatePresence>
 
-        {/* Desktop: empty state */}
-        {isDesktop && filteredPosts.length === 0 && (
+        {/* Empty state */}
+        {filteredPosts.length === 0 && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-xl px-6 py-4 shadow-warm border border-warm-200">
             <p className="text-warm-500 text-sm">
               {isSearchActive
@@ -421,20 +384,6 @@ export function DiscoverPage() {
           </div>
         )}
       </div>
-
-      {/* Feed — mobile only */}
-      {!isDesktop && (
-        <PostRail
-          posts={filteredPosts}
-          selectedPost={selectedPost}
-          onSelectPost={handleFeedPostSelect}
-          onFocusPost={handleFocusPost}
-          onWasThisYou={handleWasThisYou}
-          showOnMobile={showFeedPanel}
-          onClose={() => setShowFeedPanel(false)}
-          searchQuery={isSearchActive ? searchQuery : undefined}
-        />
-      )}
 
       {/* Verification sheet */}
       {verifyingPost && (
