@@ -125,10 +125,15 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         })
         
         if (error) {
-          set((state) => { state.authError = error.message })
+          console.error('Supabase OTP error:', error.message, error.status, error)
+          const lower = error.message.toLowerCase()
+          const msg = lower.includes('rate') || lower.includes('limit')
+            ? 'Too many attempts. Please wait a few minutes and try again.'
+            : error.message
+          set((state) => { state.authError = msg })
         }
       } catch {
-        set((state) => { state.authError = 'Failed to send OTP' })
+        set((state) => { state.authError = 'Failed to send code. Please try again.' })
       }
     },
 

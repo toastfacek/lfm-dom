@@ -180,9 +180,30 @@ export function PostPinPage() {
 
   const charLimit = 500
 
+  const handleCancelPin = useCallback(() => {
+    setDroppedPin(null)
+    setLocationName('')
+    userEditedRef.current = false
+  }, [setDroppedPin, setLocationName])
+
   // Shared form content
   const formContent = (
     <>
+      {/* Cancel / close button */}
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold text-warm-700">New Post</span>
+        <button
+          onClick={handleCancelPin}
+          className="p-1.5 -mr-1.5 text-warm-400 hover:text-warm-600 transition-colors rounded-lg hover:bg-warm-100"
+          aria-label="Cancel pin"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
       {/* Location name */}
       <div>
         <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
