@@ -39,7 +39,9 @@ end;
 $$;
 
 -- Recreate public_posts view to exclude embedding and verification_answer_hash
-create or replace view public_posts as
+-- DROP required because CREATE OR REPLACE cannot remove columns from an existing view
+drop view if exists public_posts;
+create view public_posts as
   select
     id, author_id, created_at, expires_at, content, header,
     seeking, location_name, location_point, post_type,
