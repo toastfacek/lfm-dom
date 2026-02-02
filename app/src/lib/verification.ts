@@ -1,49 +1,43 @@
 import type { Post } from './types'
-import { useConversationsStore } from '../stores/conversations'
+import { supabase } from './supabase'
 
 /**
  * Submit a verification response to a post.
  *
  * Soft-signal model: every response is forwarded to the poster.
  * No bcrypt, no pass/fail — the poster decides who to engage with.
- *
- * Currently mocked with a local conversation. Will be replaced by
- * a Supabase Edge Function (`verify-answer`) once auth lands.
  */
 export async function submitVerification(
   post: Post,
-  _answer: string,
+  answer: string,
 ): Promise<{ conversationId: string }> {
-  // Simulate network latency so the loading state is visible
-  await new Promise((resolve) => setTimeout(resolve, 600))
+  // Check if this is a sample post (for fallback/mock behavior)
+  // Sample posts have simple string IDs like '1', '2', etc.
+  const isSamplePost = /^\d+$/.test(post.id) && parseInt(post.id) <= 200
 
-  const store = useConversationsStore.getState()
-  const maxId = store.conversations.reduce(
-    (max, c) => Math.max(max, parseInt(c.id, 10)),
-    0,
-  )
-  const conversationId = String(maxId + 1)
+  if (isSamplePost) {
+    // Fallback to mock behavior for sample data
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    
+    // Generate a mock conversation ID
+    const conversationId = `mock-${Date.now()}`
+    
+    return { conversationId }
+  }
 
-  store.addConversation({
-    id: conversationId,
-    otherPerson: post.author,
-    location: post.location,
-    lastMessage: post.content,
-    isFromMe: false,
-    timestamp: 'Just now',
-    originalPost: {
-      author: post.author,
-      content: post.content,
-    },
-    messages: [
-      {
-        id: '1',
-        text: post.content,
-        isFromMe: false,
-        timestamp: 'Just now',
-      },
-    ],
+  // Call the real edge function
+  const { data, error } = await supabase.functions.invoke('verify-answer', {
+    body: { post_id: post.id, answer },
   })
 
-  return { conversationId }
+  if (error) {
+    console.error('Verification error:', error)
+    throw new Error(error.message || 'Failed to submit verification')
+  }
+
+  if (!data.success) {
+    throw new Error(data.error || 'Verification failed')
+  }
+
+  return { conversationId: data.conversation_id }
 }
