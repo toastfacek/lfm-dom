@@ -7,7 +7,9 @@ vi.mock('../../lib/supabase', () => ({
       signOut: vi.fn().mockResolvedValue({}),
       signInWithOtp: vi.fn(),
       verifyOtp: vi.fn(),
-      onAuthStateChange: vi.fn(),
+      onAuthStateChange: vi.fn().mockReturnValue({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      }),
     },
     from: vi.fn(),
   },
@@ -115,5 +117,66 @@ describe('clearAuthError', () => {
     useAuthStore.getState().clearAuthError()
 
     expect(useAuthStore.getState().authError).toBeNull()
+  })
+})
+
+describe('initialize — OAuth redirect', () => {
+  it('keeps isLoading true until SIGNED_IN fires on OAuth callback', async () => {
+    const { supabase } = await import('../../lib/supabase')
+
+    // Simulate OAuth redirect URL via globalThis.window
+    const origWindow = globalThis.window
+    globalThis.window = {
+      location: { hash: '#access_token=abc123', search: '', origin: 'http://localhost' },
+    } as unknown as Window & typeof globalThis
+
+    // getSession returns null (tokens not yet exchanged)
+    vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: { session: null },
+      error: null,
+    })
+
+    // Capture the onAuthStateChange callback
+    let authChangeCallback: (event: string, session: unknown) => void
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementationOnce(((cb: any) => {
+      authChangeCallback = cb
+      return { data: { subscription: { id: 'sub-1', callback: cb, unsubscribe: vi.fn() } } }
+    }) as any)
+
+    // Start initialization (don't await yet)
+    const initPromise = useAuthStore.getState().initialize()
+
+    // Tick to let getSession resolve
+    await new Promise((r) => setTimeout(r, 0))
+
+    // isLoading should still be true — waiting for auth event
+    expect(useAuthStore.getState().isLoading).toBe(true)
+
+    // Simulate the SDK firing SIGNED_IN after processing URL tokens
+    const mockSession = {
+      access_token: 'tok',
+      user: { id: 'user-oauth' },
+    }
+
+    vi.mocked(supabase.from).mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: { id: 'user-oauth' }, error: null }),
+        }),
+      }),
+      insert: vi.fn().mockResolvedValue({ error: null }),
+    } as any)
+
+    authChangeCallback!('SIGNED_IN', mockSession)
+
+    await initPromise
+
+    const state = useAuthStore.getState()
+    expect(state.isLoading).toBe(false)
+    expect(state.user).toEqual({ id: 'user-oauth' })
+    expect(state.isAuthSheetOpen).toBe(false)
+
+    // Restore
+    globalThis.window = origWindow
   })
 })

@@ -45,68 +45,98 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
     initialize: async () => {
       try {
-        // Get initial session
-        const { data: { session } } = await supabase.auth.getSession()
-        
-        if (session) {
-          set((state) => {
-            state.session = session
-            state.user = session.user
-          })
-          
-          // Fetch user profile
-          const { data: profile } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .single()
-          
-          if (profile) {
-            set((state) => { state.profile = profile })
-          }
-        }
+        const isOAuthCallback =
+          window.location.hash.includes('access_token') ||
+          window.location.search.includes('code=')
 
-        // Listen for auth changes
+        let resolveAuthReady: () => void
+        const authReady = new Promise<void>((r) => { resolveAuthReady = r })
+
+        // 1. Listener FIRST (per Supabase docs)
         supabase.auth.onAuthStateChange(async (event, session) => {
           if (event === 'SIGNED_IN' && session) {
             set((state) => {
               state.session = session
               state.user = session.user
+              state.isAuthSheetOpen = false
             })
-            
-            // Create user profile if it doesn't exist
+
             const { data: existingProfile } = await supabase
               .from('users')
               .select('id')
               .eq('id', session.user.id)
               .single()
-            
+
             if (!existingProfile) {
               await supabase.from('users').insert({
                 id: session.user.id,
                 is_anonymous: false,
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
               } as any)
             }
-            
-            // Fetch full profile
+
             const { data: profile } = await supabase
               .from('users')
               .select('*')
               .eq('id', session.user.id)
               .single()
-            
+
             if (profile) {
               set((state) => { state.profile = profile })
             }
+
+            resolveAuthReady!()
           } else if (event === 'SIGNED_OUT') {
             set((state) => {
               state.session = null
               state.user = null
               state.profile = null
             })
+            resolveAuthReady!()
+          } else if (event === 'INITIAL_SESSION') {
+            if (session) {
+              set((state) => {
+                state.session = session
+                state.user = session.user
+              })
+            }
+            resolveAuthReady!()
+          } else if (event === 'TOKEN_REFRESHED' && session) {
+            set((state) => {
+              state.session = session
+              state.user = session.user
+            })
+            resolveAuthReady!()
           }
         })
+
+        // 2. getSession() SECOND — handles returning users with stored session
+        const { data: { session } } = await supabase.auth.getSession()
+
+        if (session) {
+          set((state) => {
+            state.session = session
+            state.user = session.user
+          })
+
+          const { data: profile } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', session.user.id)
+            .single()
+
+          if (profile) {
+            set((state) => { state.profile = profile })
+          }
+        }
+
+        // 3. On OAuth redirect, wait for SDK to process URL tokens
+        if (isOAuthCallback && !session) {
+          await Promise.race([
+            authReady,
+            new Promise<void>((r) => setTimeout(r, 3000)),
+          ])
+        }
       } catch (error) {
         console.error('Auth initialization error:', error)
       } finally {
