@@ -1,5 +1,6 @@
 import { TabBar } from './TabBar'
 import { DesktopTopBar } from './DesktopTopBar'
+import { MessagesDrawer } from '../messages/DesktopMessagesView'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -11,6 +12,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex-1 overflow-hidden relative">
         {children}
+      </div>
+
+      {/* Desktop messages drawer (overlays content) */}
+      <div className="hidden lg:block">
+        <MessagesDrawer />
       </div>
 
       {/* Mobile bottom tab bar */}

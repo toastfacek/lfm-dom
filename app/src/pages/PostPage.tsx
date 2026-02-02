@@ -58,8 +58,8 @@ const methods: MethodCard[] = [
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
       </svg>
     ),
-    disabled: true,
-    path: null,
+    disabled: false,
+    path: '/post/establishment',
   },
   {
     id: 'transit',
@@ -103,7 +103,7 @@ export function PostPage() {
     <div className="flex flex-col h-full bg-warm-50">
       <Header title="Create Post" />
 
-      <div className="flex-1 overflow-y-auto px-5 py-6 space-y-3 lg:max-w-2xl lg:w-full lg:mx-auto lg:py-10">
+      <div className="flex-1 overflow-y-auto px-6 py-8 space-y-4 lg:max-w-2xl lg:w-full lg:mx-auto lg:py-10">
         {methods.map((method, index) => (
           <motion.button
             key={method.id}
@@ -117,23 +117,23 @@ export function PostPage() {
               }
               if (method.path) navigate(method.path)
             }}
-            className={`w-full flex items-center gap-4 bg-[#fffcf8] border border-warm-200 rounded-xl px-5 py-4 text-left transition-colors shadow-warm-sm ${
+            className={`w-full flex items-center gap-5 bg-white border border-warm-200 rounded-2xl px-6 py-5 text-left transition-colors shadow-warm-sm ${
               method.disabled ? 'opacity-60' : 'active:bg-pink-50'
             }`}
           >
             {/* Icon circle */}
-            <div className="w-11 h-11 rounded-full bg-pink-50 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full bg-pink-50 flex items-center justify-center shrink-0">
               {method.icon}
             </div>
 
             {/* Text */}
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-brand font-semibold text-warm-900 text-[15px]">
+                <span className="font-semibold text-warm-900 text-[15px]">
                   {method.title}
                 </span>
                 {method.disabled && (
-                  <span className="text-[10px] uppercase tracking-wide font-semibold bg-warm-100 text-warm-500 px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] uppercase tracking-wide font-semibold bg-warm-100 text-warm-500 px-2.5 py-1 rounded-lg">
                     Coming Soon
                   </span>
                 )}
@@ -149,7 +149,7 @@ export function PostPage() {
               height="20"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#b5a898"
+              stroke="#98a1ab"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"

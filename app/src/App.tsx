@@ -3,6 +3,7 @@ import { AppShell } from './components/layout/AppShell'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { PostPage } from './pages/PostPage'
 import { PostPinPage } from './pages/PostPinPage'
+import { PostEstablishmentPage } from './pages/PostEstablishmentPage'
 import { MessagesPage } from './pages/MessagesPage'
 import { ChatPage } from './pages/ChatPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/discover" element={<DiscoverPage />} />
         <Route path="/post" element={<PostPage />} />
         <Route path="/post/pin" element={<PostPinPage />} />
+        <Route path="/post/establishment" element={<PostEstablishmentPage />} />
         <Route path="/messages" element={<MessagesPage />} />
         <Route path="/messages/:id" element={<ChatPage />} />
         <Route path="/profile" element={<ProfilePage />} />

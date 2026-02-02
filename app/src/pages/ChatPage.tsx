@@ -1,17 +1,21 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
 import { useConversationsStore } from '../stores/conversations'
 import { useNavigationStore } from '../stores/navigation'
+import { useIsDesktop } from '../hooks/useMediaQuery'
 import type { Message } from '../lib/types'
 
 // ---------------------------------------------------------------------------
 // ChatPage -- threaded message view for a single conversation
+//   Desktop: redirects to /discover and opens the drawer to this conversation
+//   Mobile:  renders the full-screen chat
 // ---------------------------------------------------------------------------
 export function ChatPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -20,18 +24,26 @@ export function ChatPage() {
   const setReplyText = useConversationsStore((s) => s.setReplyText)
   const sendMessage = useConversationsStore((s) => s.sendMessage)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
+  const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
 
   useEffect(() => { setActiveTab('messages') }, [setActiveTab])
+
+  // Desktop: redirect to discover and open drawer to this conversation
+  useEffect(() => {
+    if (isDesktop && id) openMessagesDrawer(Number(id))
+  }, [isDesktop, id, openMessagesDrawer])
 
   // Find conversation by id
   const conversation = conversations.find((c) => c.id === Number(id))
 
   // If not found, navigate back
   useEffect(() => {
-    if (!conversation && id) {
+    if (!conversation && id && !isDesktop) {
       navigate('/messages', { replace: true })
     }
-  }, [conversation, id, navigate])
+  }, [conversation, id, navigate, isDesktop])
+
+  if (isDesktop) return <Navigate to="/discover" replace />
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -71,7 +83,6 @@ export function ChatPage() {
 
   return (
     <div className="flex flex-col h-full bg-warm-50">
-      {/* Mobile header (hidden at lg via Header component) */}
       <Header
         title={conversation.otherPerson}
         onBack={() => navigate('/messages')}
@@ -82,40 +93,9 @@ export function ChatPage() {
         }
       />
 
-      {/* Desktop inline header */}
-      <div className="hidden lg:flex items-center h-[60px] px-8 bg-[#fffcf8] border-b border-warm-200 shrink-0">
-        <div className="lg:max-w-2xl lg:w-full lg:mx-auto flex items-center gap-4">
-          <button
-            onClick={() => navigate('/messages')}
-            className="p-2 -ml-2 text-warm-500 hover:text-warm-900 rounded-lg hover:bg-warm-100 transition-colors"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-          <div className="flex items-baseline gap-3">
-            <h1 className="font-brand font-bold text-warm-900 text-lg">
-              {conversation.otherPerson}
-            </h1>
-            <span className="text-xs text-pink-dark font-medium">
-              {conversation.location}
-            </span>
-          </div>
-        </div>
-      </div>
-
       {/* Message list */}
       <div className="flex-1 overflow-y-auto px-5 py-5">
-        <div className="lg:max-w-2xl lg:w-full lg:mx-auto space-y-3">
+        <div className="space-y-4">
           {conversation.messages.map((msg, index) => (
             <motion.div
               key={msg.id}
@@ -126,7 +106,7 @@ export function ChatPage() {
             >
               <div className="max-w-[80%]">
                 <div
-                  className={`px-4 py-2.5 text-[15px] leading-relaxed ${
+                  className={`px-4 py-3 text-[15px] leading-relaxed ${
                     msg.isFromMe
                       ? 'bg-teal text-white rounded-2xl rounded-br-md'
                       : 'bg-pink-50 border border-pink-100 text-warm-800 rounded-2xl rounded-bl-md'
@@ -149,8 +129,8 @@ export function ChatPage() {
       </div>
 
       {/* Message input bar */}
-      <div className="bg-[#fffcf8] border-t border-warm-200 px-5 py-3 shrink-0">
-        <div className="lg:max-w-2xl lg:w-full lg:mx-auto flex items-center gap-3">
+      <div className="bg-white border-t border-warm-200 px-5 py-4 shrink-0">
+        <div className="flex items-center gap-3">
           <input
             ref={inputRef}
             type="text"
@@ -158,12 +138,12 @@ export function ChatPage() {
             onChange={(e) => setReplyText(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Type a message..."
-            className="flex-1 rounded-full bg-warm-100 px-4 py-2.5 text-sm text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+            className="flex-1 rounded-full bg-warm-100 px-5 py-3 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
           />
           <button
             onClick={handleSend}
             disabled={!replyText.trim()}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-colors ${
               replyText.trim()
                 ? 'bg-teal text-white active:bg-teal-dark'
                 : 'bg-warm-200 text-warm-400'

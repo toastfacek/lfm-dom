@@ -9,38 +9,40 @@ interface FeedPostCardProps {
 
 export const FeedPostCard = forwardRef<HTMLButtonElement, FeedPostCardProps>(
   function FeedPostCard({ post, isSelected, onSelect }, ref) {
-    const seekingLabel = post.seeking === 'female' ? 'W' : 'M'
+    const seekingLabel = post.seeking === 'female' ? 'Woman' : post.seeking === 'male' ? 'Man' : 'N/A'
     const tagColor =
       post.seeking === 'female'
-        ? 'bg-pink/20 text-pink-dark'
-        : 'bg-blue-pin/20 text-blue-600'
+        ? 'bg-pink/15 text-pink-dark border border-pink/20'
+        : post.seeking === 'male'
+          ? 'bg-blue-pin/15 text-blue-600 border border-blue-pin/20'
+          : 'bg-yellow-pin/15 text-yellow-dark border border-yellow-pin/20'
 
     return (
       <button
         ref={ref}
         data-post-id={post.id}
         onClick={() => onSelect(post)}
-        className={`w-full text-left px-5 py-4 border-b border-warm-100 transition-colors hover:bg-warm-50/50 ${
+        className={`w-full text-left px-5 py-5 rounded-2xl border transition-all ${
           isSelected
-            ? 'bg-pink-50 border-l-[3px] border-l-pink'
-            : 'border-l-[3px] border-l-transparent'
+            ? 'bg-pink-50 border-pink/30 ring-1 ring-pink/20 shadow-sm'
+            : 'bg-white border-warm-200/80 hover:border-warm-300 hover:shadow-sm'
         }`}
       >
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center justify-between mb-2">
           <span className="text-xs text-warm-400">{post.date}</span>
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${tagColor}`}
+            className={`px-3 py-1 rounded-full text-xs font-semibold ${tagColor}`}
           >
             {seekingLabel}
           </span>
         </div>
 
-        <p className="text-sm font-semibold text-warm-800 truncate">
+        <p className="text-[15px] font-semibold text-warm-800 leading-snug">
           {post.location}
         </p>
 
-        <p className="font-brand italic text-warm-500 text-[13px] leading-snug mt-1.5 line-clamp-2">
-          &ldquo;{post.content}&rdquo;
+        <p className="text-warm-600 text-sm leading-snug mt-2 line-clamp-2">
+          {post.content}
         </p>
       </button>
     )

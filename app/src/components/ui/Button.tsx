@@ -10,13 +10,13 @@ interface ButtonProps {
 
 const variantStyles: Record<NonNullable<ButtonProps['variant']>, string> = {
   primary: 'bg-teal text-white active:bg-teal-dark shadow-warm',
-  secondary: 'bg-[#fffcf8] border border-warm-200 text-warm-900 active:bg-warm-50',
+  secondary: 'bg-white border border-warm-200 text-warm-900 active:bg-warm-50',
   ghost: 'text-warm-600 active:text-warm-900 active:bg-warm-100',
 }
 
 const sizeStyles: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-base',
+  sm: 'px-3.5 py-1.5 text-sm',
+  md: 'px-5 py-2.5 text-base',
   lg: 'px-6 py-3.5 text-base',
 }
 
@@ -34,7 +34,7 @@ export function Button({
       onClick={onClick}
       disabled={disabled}
       className={[
-        'rounded-lg font-medium transition-colors',
+        'rounded-xl font-semibold transition-colors',
         variantStyles[variant],
         sizeStyles[size],
         fullWidth ? 'w-full' : '',

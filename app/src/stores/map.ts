@@ -6,6 +6,7 @@ interface MapState {
   genderFilter: GenderFilter
   selectedPost: Post | null
   selectedCluster: PostCluster | null
+  activePostIndex: number | null
   showFilterMenu: boolean
   showFeedPanel: boolean
   viewTransit: boolean
@@ -17,6 +18,7 @@ interface MapActions {
   setGenderFilter: (filter: GenderFilter) => void
   setSelectedPost: (post: Post | null) => void
   setSelectedCluster: (cluster: PostCluster | null) => void
+  setActivePostIndex: (index: number | null) => void
   setShowFilterMenu: (show: boolean) => void
   setShowFeedPanel: (show: boolean) => void
   toggleFeedPanel: () => void
@@ -30,6 +32,7 @@ export const useMapStore = create<MapState & MapActions>((set) => ({
   genderFilter: 'all',
   selectedPost: null,
   selectedCluster: null,
+  activePostIndex: null,
   showFilterMenu: false,
   showFeedPanel: false,
   viewTransit: false,
@@ -39,10 +42,11 @@ export const useMapStore = create<MapState & MapActions>((set) => ({
   setGenderFilter: (filter) => set({ genderFilter: filter }),
   setSelectedPost: (post) => set({ selectedPost: post }),
   setSelectedCluster: (cluster) => set({ selectedCluster: cluster }),
+  setActivePostIndex: (index) => set({ activePostIndex: index }),
   setShowFilterMenu: (show) => set({ showFilterMenu: show }),
   setShowFeedPanel: (show) => set({ showFeedPanel: show }),
   toggleFeedPanel: () => set((state) => ({ showFeedPanel: !state.showFeedPanel })),
   setViewTransit: (view) => set({ viewTransit: view }),
   setTransitMode: (mode) => set({ transitMode: mode }),
-  clearSelection: () => set({ selectedPost: null, selectedCluster: null }),
+  clearSelection: () => set({ selectedPost: null, selectedCluster: null, activePostIndex: null }),
 }))

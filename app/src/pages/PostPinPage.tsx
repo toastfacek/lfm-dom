@@ -7,6 +7,7 @@ import { Header } from '../components/layout/Header'
 import { Button } from '../components/ui/Button'
 import { usePostCreationStore } from '../stores/postCreation'
 import { useIsDesktop } from '../hooks/useMediaQuery'
+import { useReverseGeocode } from '../hooks/useReverseGeocode'
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
 
@@ -32,7 +33,27 @@ export function PostPinPage() {
   const setVerificationQuestion = usePostCreationStore((s) => s.setVerificationQuestion)
   const verificationAnswer = usePostCreationStore((s) => s.verificationAnswer)
   const setVerificationAnswer = usePostCreationStore((s) => s.setVerificationAnswer)
+  const locationName = usePostCreationStore((s) => s.locationName)
+  const setLocationName = usePostCreationStore((s) => s.setLocationName)
   const resetForm = usePostCreationStore((s) => s.resetForm)
+
+  // Reverse geocode on pin drop / drag
+  const { place: geocodedPlace, isLoading: isGeocoding } = useReverseGeocode(droppedPin)
+
+  // Track whether user has manually edited the location name
+  const userEditedRef = useRef(false)
+
+  // Auto-populate location name from geocode result (unless user already edited)
+  useEffect(() => {
+    if (geocodedPlace && !userEditedRef.current) {
+      setLocationName(geocodedPlace.name)
+    }
+  }, [geocodedPlace, setLocationName])
+
+  // Reset the user-edited flag when pin changes (new drop or drag)
+  useEffect(() => {
+    userEditedRef.current = false
+  }, [droppedPin?.lat, droppedPin?.lng])
 
   // Reset form when unmounting
   useEffect(() => {
@@ -109,7 +130,7 @@ export function PostPinPage() {
   }, [droppedPin, setDroppedPin])
 
   // ----- publish handler -----
-  const canPublish = droppedPin && content.trim().length > 0
+  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0
   const handlePublish = useCallback(() => {
     alert('Post published! (Backend coming soon)')
     resetForm()
@@ -121,15 +142,42 @@ export function PostPinPage() {
   // Shared form content
   const formContent = (
     <>
+      {/* Location name */}
+      <div>
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
+          Location
+        </label>
+        <div className="relative">
+          <input
+            type="text"
+            value={locationName}
+            onChange={(e) => {
+              userEditedRef.current = true
+              setLocationName(e.target.value)
+            }}
+            placeholder={isGeocoding ? 'Resolving location...' : 'e.g., Washington Square Park'}
+            className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+          />
+          {isGeocoding && (
+            <div className="absolute right-4 top-1/2 -translate-y-1/2">
+              <div className="w-4 h-4 border-2 border-warm-300 border-t-teal rounded-full animate-spin" />
+            </div>
+          )}
+        </div>
+        {geocodedPlace?.fullAddress && !isGeocoding && (
+          <p className="text-xs text-warm-400 mt-1.5 px-1">{geocodedPlace.fullAddress}</p>
+        )}
+      </div>
+
       {/* Seeking toggle */}
       <div>
-        <label className="block text-[11px] font-medium text-warm-500 uppercase tracking-wider mb-2.5">
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
           Looking for
         </label>
         <div className="flex gap-3">
           <button
             onClick={() => setSeeking('female')}
-            className={`flex-1 py-3 rounded-lg text-base font-semibold transition-colors ${
+            className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
               seeking === 'female'
                 ? 'bg-pink text-white'
                 : 'bg-warm-100 text-warm-600'
@@ -139,7 +187,7 @@ export function PostPinPage() {
           </button>
           <button
             onClick={() => setSeeking('male')}
-            className={`flex-1 py-3 rounded-lg text-base font-semibold transition-colors ${
+            className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
               seeking === 'male'
                 ? 'bg-blue-pin text-white'
                 : 'bg-warm-100 text-warm-600'
@@ -147,12 +195,22 @@ export function PostPinPage() {
           >
             A man
           </button>
+          <button
+            onClick={() => setSeeking('na')}
+            className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
+              seeking === 'na'
+                ? 'bg-yellow-pin text-white'
+                : 'bg-warm-100 text-warm-600'
+            }`}
+          >
+            N/A
+          </button>
         </div>
       </div>
 
       {/* Content */}
       <div>
-        <label className="block text-[11px] font-brand font-medium text-warm-500 uppercase tracking-wider mb-2.5">
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
           What happened?
         </label>
         <textarea
@@ -162,7 +220,7 @@ export function PostPinPage() {
           }}
           placeholder="Describe your encounter..."
           rows={4}
-          className="w-full rounded-lg border border-warm-200 bg-warm-50 px-4 py-3 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30 resize-none"
+          className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30 resize-none"
         />
         <p className="text-right text-xs text-warm-400 mt-1">
           {content.length}/{charLimit}
@@ -171,7 +229,7 @@ export function PostPinPage() {
 
       {/* Verification question */}
       <div>
-        <label className="block text-[11px] font-medium text-warm-500 uppercase tracking-wider mb-2.5">
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
           Verification Question
         </label>
         <input
@@ -179,13 +237,13 @@ export function PostPinPage() {
           value={verificationQuestion}
           onChange={(e) => setVerificationQuestion(e.target.value)}
           placeholder="e.g., What was on my hat?"
-          className="w-full rounded-lg border border-warm-200 bg-warm-50 px-4 py-3 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+          className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>
 
       {/* Verification answer */}
       <div>
-        <label className="block text-[11px] font-medium text-warm-500 uppercase tracking-wider mb-2.5">
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
           Answer
         </label>
         <input
@@ -193,7 +251,7 @@ export function PostPinPage() {
           value={verificationAnswer}
           onChange={(e) => setVerificationAnswer(e.target.value)}
           placeholder="e.g., Garfield"
-          className="w-full rounded-lg border border-warm-200 bg-warm-50 px-4 py-3 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+          className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>
 
@@ -227,7 +285,7 @@ export function PostPinPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
             >
-              <span className="bg-[#fffcf8]/90 backdrop-blur-sm text-warm-700 text-sm font-medium px-4 py-2 rounded-full shadow-warm border border-warm-200">
+              <span className="bg-white/90 backdrop-blur-sm text-warm-700 text-sm font-medium px-5 py-2.5 rounded-full shadow-warm border border-warm-200">
                 Tap the map to place your pin
               </span>
             </motion.div>
@@ -240,7 +298,7 @@ export function PostPinPage() {
         <AnimatePresence>
           {droppedPin && (
             <motion.div
-              className="w-[480px] shrink-0 border-l border-warm-200 bg-[#fffcf8] px-8 pt-8 pb-10 space-y-6 overflow-y-auto"
+              className="w-[480px] shrink-0 border-l border-warm-200 bg-white px-8 pt-8 pb-10 space-y-7 overflow-y-auto"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -257,7 +315,7 @@ export function PostPinPage() {
         <AnimatePresence>
           {droppedPin && (
             <motion.div
-              className="bg-[#fffcf8] border-t border-warm-200 px-6 pt-6 pb-8 space-y-6 shrink-0"
+              className="bg-white border-t border-warm-200 px-6 pt-6 pb-8 space-y-6 shrink-0"
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}

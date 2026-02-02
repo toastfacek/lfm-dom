@@ -14,7 +14,7 @@ export function EmptyMessages() {
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        fill="#faf8f5"
+        fill="#f8f9fa"
       />
       {/* Front speech bubble */}
       <path

@@ -42,7 +42,7 @@ No build step. Loads React 18 + Tailwind from CDN. Google Maps API key is embedd
 
 ```
 /              → redirects to /discover
-/discover      → DiscoverPage (map + filters + feed panel + post detail bottom sheet)
+/discover      → DiscoverPage (map + pin card popover on desktop, bottom sheet feed on mobile)
 /post          → PostPage (creation method: Pin / Establishment / Transit)
 /post/pin      → PostPinPage (pin-on-map + post form)
 /messages      → MessagesPage (conversation list)
@@ -55,7 +55,7 @@ No build step. Loads React 18 + Tailwind from CDN. Google Maps API key is embedd
 Four stores keep state separate from components (designed to be React Native portable):
 
 - **`navigation.ts`** — `activeTab`, `createPostMode`
-- **`map.ts`** — `selectedDate` (nullable, null = all dates), `genderFilter`, `selectedPost`, `showFeedPanel`, `transitMode`, `viewTransit`
+- **`map.ts`** — `selectedDate` (nullable, null = all dates), `genderFilter`, `selectedPost`, `activePostIndex`, `showFeedPanel`, `transitMode`, `viewTransit`
 - **`postCreation.ts`** — `droppedPin`, `selectedPlace`, `content`, `seeking`, verification Q&A
 - **`conversations.ts`** — Message threads and conversation state
 
@@ -63,9 +63,13 @@ Four stores keep state separate from components (designed to be React Native por
 
 `AppShell` wraps all routes in a flex container with `TabBar` always rendered at the bottom. The tab bar reads and writes `activeTab` from the navigation store and syncs with React Router location.
 
-### Discover Feed Panel
+### Discover Page (Desktop vs Mobile)
 
-The Discover page has a collapsible feed panel toggled by a floating button on the map. It's responsive: slides up as a bottom sheet on mobile (<640px, `max-h-[60vh]`, rounded top), slides in as a right rail on wider screens (300px, full height). Components live in `src/components/discover/` (`FeedPanel`, `FeedToggleButton`) and `src/components/ui/FeedPostCard`. Uses a `useIsMobile` hook with `matchMedia` to switch layout and Framer Motion animation direction. The filter dropdown (in the header) handles both gender and date filtering — no persistent date pill bar.
+**Desktop (>=1024px):** Map-first layout — the map fills the full viewport with no sidebar. Clicking a pin opens a `MapPostCard` popover fixed at bottom-center of the map (Apple Maps style). Arrow keys cycle through posts (wrapping), map pans to follow. Escape or click-outside dismisses. A floating `FilterDropdown` sits at top-right of the map. Active pin scales up with a drop shadow. Components: `MapPostCard` (card popover), `FilterDropdown` (floating filter).
+
+**Mobile (<1024px):** `PostRail` slides up as a bottom sheet (`max-h-[60vh]`, rounded top) toggled by a `FeedToggleButton` on the map. Contains a scrollable card list (`FeedPostCard` items) with sort toggle. Selected post detail + "Was This You?" button appears at bottom of the sheet. `FilterDropdown` lives in the mobile brand header.
+
+The `useIsDesktop` hook (`src/hooks/useMediaQuery.ts`, 1024px breakpoint) gates which experience renders. Both read from the same Zustand `map` store, so resizing across the breakpoint is seamless.
 
 ### Data
 
@@ -112,12 +116,38 @@ Monolithic `LookForMeApp` component using `React.createElement` aliased as `h`. 
 - **Font**: Spectral 700 (brand/wordmark only), system-ui for body
 - **MTA subway colors** are defined in constants for transit views
 
+## CSS / Tailwind v4 Gotcha
+
+**Never add unlayered CSS resets in `index.css`.** Tailwind v4 puts all utilities inside CSS cascade layers (`@layer base`, `@layer utilities`). Per the CSS spec, unlayered styles always beat layered styles regardless of specificity. An unlayered `* { padding: 0 }` will silently kill every Tailwind spacing class in the entire app.
+
+All custom styles in `index.css` must go inside `@layer base` (resets, element defaults) or `@layer utilities` (custom utility classes like `.shadow-warm-*`). Tailwind v4's preflight already handles `box-sizing: border-box` and margin/padding resets within its layer system — do not duplicate them.
+
 ## Known Issues
 
 - **Post > Transit flow** — Bottom nav bar disappears (blocked development on the prototype)
 - **Pin on Map** — Map pin interaction is incomplete
 - **Search Establishment** — Google Places integration not implemented
 - **Discover search bar** — Intentionally nonfunctional (privacy scope undecided)
+
+## Roadmap
+
+### Verification Flow (soft-signal model)
+
+**Status**: Frontend complete (mocked), backend stubbed.
+
+"Was This You?" opens a `VerificationSheet` — bottom sheet on mobile, centered modal on desktop. The poster sets a verification question; the responder answers it. All responses are forwarded to the poster (no bcrypt pass/fail gate). The poster decides who to engage with.
+
+**What exists today**:
+- `src/components/discover/VerificationSheet.tsx` — two-step UI (form → success), drag-to-dismiss, Escape on desktop
+- `src/lib/verification.ts` — mock `submitVerification()` that creates a conversation in the Zustand store with 600ms simulated delay
+- `supabase/functions/verify-answer/index.ts` — Deno Edge Function stub (returns 501), documents the request/response contract
+- 15 sample posts have `verificationQuestion` strings; posts without one get a fallback prompt
+
+**What's next** (requires Supabase Auth):
+- Wire `verify-answer` Edge Function to insert `verification_attempts` row + create `conversations` row
+- Replace `src/lib/verification.ts` mock with a real Supabase RPC call
+- Add rate limiting (one attempt per user per post, enforced by DB unique constraint)
+- Push notification to poster when a new verification response arrives
 
 ## Key Files
 
