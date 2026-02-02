@@ -1,0 +1,254 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// Mock supabase before importing the store
+const mockSupabase = {
+  auth: {
+    getUser: vi.fn(),
+  },
+  from: vi.fn(),
+  channel: vi.fn(),
+}
+
+vi.mock('../../lib/supabase', () => ({
+  supabase: mockSupabase,
+}))
+
+vi.mock('../../lib/constants', () => ({
+  SAMPLE_CONVERSATIONS: [],
+}))
+
+// Import after mocks are set up
+const { useConversationsStore } = await import('../conversations')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  // Reset store state
+  useConversationsStore.setState({
+    conversations: [],
+    selectedConversation: null,
+    replyText: '',
+    isLoading: false,
+    error: null,
+  })
+})
+
+describe('fetchConversations', () => {
+  it('maps conversations correctly when current user is participant_1', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const dbConversation = {
+      id: 'conv-1',
+      participant_1: userId,
+      participant_2: 'user-2',
+      created_at: '2025-01-15T10:00:00Z',
+      p1_user: { display_name: 'Me' },
+      p2_user: { display_name: 'Alice' },
+      post: {
+        location_name: 'Central Park',
+        content: 'Saw you reading',
+        author: { display_name: 'Me' },
+      },
+      last_messages: [
+        { content: 'Hello', created_at: '2025-01-15T10:00:00Z', sender_id: userId },
+        { content: 'Hi back', created_at: '2025-01-15T11:00:00Z', sender_id: 'user-2' },
+      ],
+    }
+
+    const mockSelect = vi.fn().mockReturnValue({
+      or: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [dbConversation],
+          error: null,
+        }),
+      }),
+    })
+    mockSupabase.from.mockReturnValue({ select: mockSelect })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations).toHaveLength(1)
+    expect(state.conversations[0].otherPerson).toBe('Alice')
+    expect(state.conversations[0].location).toBe('Central Park')
+    // Last message is the last element of the array
+    expect(state.conversations[0].lastMessage).toBe('Hi back')
+    expect(state.conversations[0].isFromMe).toBe(false)
+  })
+
+  it('maps conversations correctly when current user is participant_2', async () => {
+    const userId = 'user-2'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const dbConversation = {
+      id: 'conv-1',
+      participant_1: 'user-1',
+      participant_2: userId,
+      created_at: '2025-01-15T10:00:00Z',
+      p1_user: { display_name: 'Bob' },
+      p2_user: { display_name: 'Me' },
+      post: {
+        location_name: 'Union Square',
+        content: 'Coffee shop encounter',
+        author: { display_name: 'Bob' },
+      },
+      last_messages: [
+        { content: 'Hey there', created_at: '2025-01-15T10:00:00Z', sender_id: 'user-1' },
+      ],
+    }
+
+    const mockSelect = vi.fn().mockReturnValue({
+      or: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [dbConversation],
+          error: null,
+        }),
+      }),
+    })
+    mockSupabase.from.mockReturnValue({ select: mockSelect })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations).toHaveLength(1)
+    // When current user is participant_2, other person is p1_user
+    expect(state.conversations[0].otherPerson).toBe('Bob')
+  })
+
+  it('handles missing user data gracefully', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const dbConversation = {
+      id: 'conv-1',
+      participant_1: userId,
+      participant_2: 'user-2',
+      created_at: '2025-01-15T10:00:00Z',
+      p1_user: null,
+      p2_user: null,
+      post: null,
+      last_messages: [],
+    }
+
+    const mockSelect = vi.fn().mockReturnValue({
+      or: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [dbConversation],
+          error: null,
+        }),
+      }),
+    })
+    mockSupabase.from.mockReturnValue({ select: mockSelect })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations).toHaveLength(1)
+    expect(state.conversations[0].otherPerson).toBe('Unknown')
+    expect(state.conversations[0].location).toBe('Unknown location')
+    expect(state.conversations[0].lastMessage).toBe('')
+  })
+
+  it('returns early when user is not authenticated', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: null },
+    })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    // Should not have called supabase.from since there's no user
+    expect(mockSupabase.from).not.toHaveBeenCalled()
+  })
+
+  it('handles supabase query errors', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: 'user-1' } },
+    })
+
+    const mockSelect = vi.fn().mockReturnValue({
+      or: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: null,
+          error: { message: 'DB error' },
+        }),
+      }),
+    })
+    mockSupabase.from.mockReturnValue({ select: mockSelect })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    const state = useConversationsStore.getState()
+    expect(state.error).toBe('Failed to load conversations')
+    expect(state.isLoading).toBe(false)
+  })
+})
+
+describe('sendMessageToSupabase', () => {
+  it('inserts message with correct fields', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const mockInsert = vi.fn().mockResolvedValue({ error: null })
+    mockSupabase.from.mockReturnValue({ insert: mockInsert })
+
+    await useConversationsStore.getState().sendMessageToSupabase('conv-1', 'Hello!')
+
+    expect(mockSupabase.from).toHaveBeenCalledWith('messages')
+    expect(mockInsert).toHaveBeenCalledWith({
+      conversation_id: 'conv-1',
+      sender_id: userId,
+      content: 'Hello!',
+    })
+  })
+
+  it('throws when not authenticated', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: null },
+    })
+
+    await expect(
+      useConversationsStore.getState().sendMessageToSupabase('conv-1', 'Hello!'),
+    ).rejects.toThrow('Not authenticated')
+  })
+})
+
+describe('markMessagesAsRead', () => {
+  it('updates messages with correct filters', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const mockIs = vi.fn().mockResolvedValue({ error: null })
+    const mockNeq = vi.fn().mockReturnValue({ is: mockIs })
+    const mockEq = vi.fn().mockReturnValue({ neq: mockNeq })
+    const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq })
+    mockSupabase.from.mockReturnValue({ update: mockUpdate })
+
+    await useConversationsStore.getState().markMessagesAsRead('conv-1')
+
+    expect(mockSupabase.from).toHaveBeenCalledWith('messages')
+    expect(mockUpdate).toHaveBeenCalledWith({ read_at: expect.any(String) })
+    expect(mockEq).toHaveBeenCalledWith('conversation_id', 'conv-1')
+    expect(mockNeq).toHaveBeenCalledWith('sender_id', userId)
+    expect(mockIs).toHaveBeenCalledWith('read_at', null)
+  })
+
+  it('is a no-op when not authenticated', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: null },
+    })
+
+    await useConversationsStore.getState().markMessagesAsRead('conv-1')
+
+    expect(mockSupabase.from).not.toHaveBeenCalled()
+  })
+})

@@ -34,15 +34,24 @@ function getNextMessageId(messages: Message[]): string {
 }
 
 // Map DB conversation to frontend type
-function mapDbConversation(dbConv: any): Conversation {
+function mapDbConversation(dbConv: any, currentUserId: string): Conversation {
+  // Resolve the "other" participant — current user could be either side
+  const isParticipant1 = dbConv.participant_1 === currentUserId
+  const otherUser = isParticipant1 ? dbConv.p2_user : dbConv.p1_user
+
+  // last_messages is an array from the join; grab the most recent one
+  const lastMsg = Array.isArray(dbConv.last_messages) && dbConv.last_messages.length > 0
+    ? dbConv.last_messages[dbConv.last_messages.length - 1]
+    : null
+
   return {
     id: dbConv.id,
-    otherPerson: dbConv.other_user?.display_name || 'Unknown',
+    otherPerson: otherUser?.display_name || 'Unknown',
     location: dbConv.post?.location_name || 'Unknown location',
-    lastMessage: dbConv.last_message?.content || '',
-    isFromMe: dbConv.last_message?.sender_id === dbConv.current_user_id,
-    timestamp: dbConv.last_message?.created_at 
-      ? new Date(dbConv.last_message.created_at).toLocaleDateString()
+    lastMessage: lastMsg?.content || '',
+    isFromMe: lastMsg?.sender_id === currentUserId,
+    timestamp: lastMsg?.created_at
+      ? new Date(lastMsg.created_at).toLocaleDateString()
       : new Date(dbConv.created_at).toLocaleDateString(),
     originalPost: {
       author: dbConv.post?.author?.display_name || 'Unknown',
@@ -124,24 +133,24 @@ export const useConversationsStore = create<
       set((state) => { state.isLoading = true })
 
       try {
-        // Fetch conversations with related data
+        // Fetch conversations with both participants, post, and recent messages
         const { data: dbConversations, error } = await supabase
           .from('conversations')
           .select(`
             *,
             post:posts(location_name, content, author:users(display_name)),
-            other_user:users!conversations_participant_2_fkey(display_name),
-            last_message:messages(content, created_at, sender_id)
+            p1_user:users!conversations_participant_1_fkey(display_name),
+            p2_user:users!conversations_participant_2_fkey(display_name),
+            last_messages:messages(content, created_at, sender_id)
           `)
           .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)
           .order('created_at', { ascending: false })
 
         if (error) throw error
 
-        const conversations = (dbConversations || []).map((conv: any) => ({
-          ...mapDbConversation(conv),
-          current_user_id: user.id, // Store for reference
-        }))
+        const conversations = (dbConversations || []).map((conv: any) =>
+          mapDbConversation(conv, user.id)
+        )
 
         set((state) => {
           state.conversations = conversations
@@ -222,9 +231,12 @@ export const useConversationsStore = create<
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      // TODO: Implement read receipts
-      // Type issues with supabase client - revisit
-      console.log('Marking messages as read for', conversationId)
+      await (supabase
+        .from('messages') as any)
+        .update({ read_at: new Date().toISOString() })
+        .eq('conversation_id', conversationId)
+        .neq('sender_id', user.id)
+        .is('read_at', null)
     },
   })),
 )
