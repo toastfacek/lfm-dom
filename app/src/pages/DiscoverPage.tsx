@@ -25,9 +25,9 @@ mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
 // Pin SVG builders
 // ---------------------------------------------------------------------------
 function pinSvg(color: string): string {
-  return `<svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z" fill="${color}"/>
-    <circle cx="14" cy="14" r="6" fill="white" fill-opacity="0.9"/>
+  return `<svg width="16" height="39" viewBox="0 0 16 39" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M8 38.5C8 38.5 0.5 16 0.5 8A7.5 7.5 0 1 1 15.5 8C15.5 16 8 38.5 8 38.5Z" fill="${color}" stroke="black" stroke-opacity="0.5" stroke-width="1"/>
+    <path d="M8 7L9 8L8 9L7 8Z" fill="white" fill-opacity="0.9"/>
   </svg>`
 }
 
