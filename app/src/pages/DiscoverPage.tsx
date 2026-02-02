@@ -154,7 +154,12 @@ export function DiscoverPage() {
         setSelectedPost(post)
         const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
         setActivePostIndex(idx >= 0 ? idx : null)
-        map.flyTo({ center: [post.lng, post.lat], zoom: 15, duration: 800 })
+        map.flyTo({
+          center: [post.lng, post.lat],
+          zoom: 15,
+          duration: 800,
+          ...(!isDesktopRef.current && { offset: [0, -140] }),
+        })
       })
 
       markerElementsRef.current.set(post.id, el)
@@ -227,7 +232,12 @@ export function DiscoverPage() {
     const post = geoSortedPosts[newIndex]
     setSelectedPost(post)
     setActivePostIndex(newIndex)
-    mapRef.current?.easeTo({ center: [post.lng, post.lat], zoom: 15, duration: 400 })
+    mapRef.current?.easeTo({
+      center: [post.lng, post.lat],
+      zoom: 15,
+      duration: 400,
+      ...(!isDesktopRef.current && { offset: [0, -140] }),
+    })
   }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex])
 
   const handleNextPost = useCallback(() => {
@@ -237,7 +247,12 @@ export function DiscoverPage() {
     const post = geoSortedPosts[newIndex]
     setSelectedPost(post)
     setActivePostIndex(newIndex)
-    mapRef.current?.easeTo({ center: [post.lng, post.lat], zoom: 15, duration: 400 })
+    mapRef.current?.easeTo({
+      center: [post.lng, post.lat],
+      zoom: 15,
+      duration: 400,
+      ...(!isDesktopRef.current && { offset: [0, -140] }),
+    })
   }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex])
 
   const handleCloseCard = useCallback(() => {
