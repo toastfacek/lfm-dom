@@ -92,11 +92,12 @@ export function TabBar() {
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const isLoading = useAuthStore((s) => s.isLoading)
   const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   function handleTap(tab: (typeof tabs)[number]) {
     // Gate messages tab with auth
-    if (tab.id === 'messages' && !user) {
+    if (tab.id === 'messages' && !user && !isLoading) {
       openAuthSheet({ type: 'viewMessages' })
       return
     }

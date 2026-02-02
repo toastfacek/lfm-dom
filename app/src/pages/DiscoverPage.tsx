@@ -393,17 +393,18 @@ export function DiscoverPage() {
 
   // ----- handle "Was This You?" -----
   const user = useAuthStore((s) => s.user)
+  const isLoading = useAuthStore((s) => s.isLoading)
   const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
   const pendingAction = useAuthStore((s) => s.pendingAction)
   const clearPendingAction = useAuthStore((s) => s.clearPendingAction)
 
   const handleWasThisYou = useCallback(() => {
-    if (!user) {
+    if (!user && !isLoading) {
       openAuthSheet({ type: 'verify' })
       return
     }
     setVerifyingPost(selectedPost)
-  }, [user, selectedPost, openAuthSheet])
+  }, [user, isLoading, selectedPost, openAuthSheet])
 
   // Resume verification after auth
   /* eslint-disable react-hooks/set-state-in-effect -- intentional resume after auth */

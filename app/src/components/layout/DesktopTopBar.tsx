@@ -9,6 +9,7 @@ export function DesktopTopBar() {
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
   const closeMessagesDrawer = useNavigationStore((s) => s.closeMessagesDrawer)
   const user = useAuthStore((s) => s.user)
+  const isLoading = useAuthStore((s) => s.isLoading)
   const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   return (
@@ -35,7 +36,7 @@ export function DesktopTopBar() {
         {/* Drop Pin */}
         <button
           onClick={() => {
-            if (!user) {
+            if (!user && !isLoading) {
               openAuthSheet({ type: 'createPost' })
               return
             }

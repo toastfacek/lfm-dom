@@ -98,6 +98,7 @@ export function PostPage() {
   const navigate = useNavigate()
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const user = useAuthStore((s) => s.user)
+  const isLoading = useAuthStore((s) => s.isLoading)
   const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   useEffect(() => { setActiveTab('post') }, [setActiveTab])
@@ -109,7 +110,7 @@ export function PostPage() {
     }
     if (!method.path) return
     
-    if (!user) {
+    if (!user && !isLoading) {
       openAuthSheet({ type: 'createPost' })
       return
     }
