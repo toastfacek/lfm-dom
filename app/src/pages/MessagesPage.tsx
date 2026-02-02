@@ -1,0 +1,85 @@
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
+import { Header } from '../components/layout/Header'
+import { useConversationsStore } from '../stores/conversations'
+import { useNavigationStore } from '../stores/navigation'
+import { EmptyMessages } from '../components/illustrations/EmptyMessages'
+
+// ---------------------------------------------------------------------------
+// MessagesPage -- list of conversations
+// ---------------------------------------------------------------------------
+export function MessagesPage() {
+  const navigate = useNavigate()
+  const conversations = useConversationsStore((s) => s.conversations)
+  const setSelectedConversation = useConversationsStore((s) => s.setSelectedConversation)
+  const setActiveTab = useNavigationStore((s) => s.setActiveTab)
+
+  useEffect(() => { setActiveTab('messages') }, [setActiveTab])
+
+  return (
+    <div className="flex flex-col h-full bg-warm-50">
+      <Header title="Messages" />
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="lg:max-w-2xl lg:w-full lg:mx-auto">
+        {conversations.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full px-8 text-center">
+            <EmptyMessages />
+            <h3 className="font-brand font-bold text-warm-900 text-lg mt-5 mb-1">
+              No messages yet
+            </h3>
+            <p className="text-warm-500 text-sm leading-relaxed">
+              The city&rsquo;s still talking&hellip; reply to a post and start a conversation.
+            </p>
+          </div>
+        )}
+
+        {conversations.map((conv, index) => {
+          const initial = conv.otherPerson.charAt(0).toUpperCase()
+
+          return (
+            <motion.button
+              key={conv.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.05, duration: 0.2 }}
+              onClick={() => {
+                setSelectedConversation(conv)
+                navigate(`/messages/${conv.id}`)
+              }}
+              className="w-full flex items-center gap-4 px-5 py-4 border-b border-warm-100 text-left active:bg-pink-50 hover:bg-warm-50/50 transition-colors"
+            >
+              {/* Avatar — teal circle with white initial */}
+              <div className="w-11 h-11 rounded-full bg-teal flex items-center justify-center shrink-0">
+                <span className="text-sm font-semibold text-white">
+                  {initial}
+                </span>
+              </div>
+
+              {/* Name + location + last message */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold text-warm-900 text-[15px] truncate">
+                    {conv.otherPerson}
+                  </span>
+                  <span className="text-xs text-warm-400 whitespace-nowrap shrink-0">
+                    {conv.timestamp}
+                  </span>
+                </div>
+                <p className="text-sm text-pink-dark truncate mt-0.5">
+                  {conv.location}
+                </p>
+                <p className="text-sm text-warm-600 truncate mt-0.5">
+                  {conv.isFromMe ? 'You: ' : ''}
+                  {conv.lastMessage}
+                </p>
+              </div>
+            </motion.button>
+          )
+        })}
+        </div>
+      </div>
+    </div>
+  )
+}

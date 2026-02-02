@@ -1,0 +1,242 @@
+// Auto-generated types will replace this file once the Supabase project is live.
+// Run: npx supabase gen types typescript --project-id <id> > src/lib/database.types.ts
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export interface Database {
+  public: {
+    Tables: {
+      users: {
+        Row: {
+          id: string
+          created_at: string
+          display_name: string | null
+          avatar_url: string | null
+          seeking: 'male' | 'female' | 'all' | null
+          is_anonymous: boolean
+          posts_this_week: number
+          week_reset_at: string
+          subscription_tier: 'free' | 'premium'
+        }
+        Insert: {
+          id?: string
+          created_at?: string
+          display_name?: string | null
+          avatar_url?: string | null
+          seeking?: 'male' | 'female' | 'all' | null
+          is_anonymous?: boolean
+          posts_this_week?: number
+          week_reset_at?: string
+          subscription_tier?: 'free' | 'premium'
+        }
+        Update: {
+          id?: string
+          created_at?: string
+          display_name?: string | null
+          avatar_url?: string | null
+          seeking?: 'male' | 'female' | 'all' | null
+          is_anonymous?: boolean
+          posts_this_week?: number
+          week_reset_at?: string
+          subscription_tier?: 'free' | 'premium'
+        }
+      }
+      posts: {
+        Row: {
+          id: string
+          author_id: string
+          created_at: string
+          expires_at: string | null
+          content: string
+          header: string | null
+          seeking: 'male' | 'female'
+          location_name: string | null
+          location_point: unknown | null // PostGIS geography type
+          post_type: 'location' | 'transit'
+          transit_mode: 'subway' | 'bus' | 'rail' | 'plane' | null
+          transit_line: string | null
+          transit_color: string | null
+          bus_number: string | null
+          borough: string | null
+          rail_station: string | null
+          airport_code: 'LGA' | 'JFK' | 'EWR' | null
+          flight_number: string | null
+          verification_question: string | null
+          verification_answer_hash: string | null
+          search_vector: unknown | null
+          is_expired: boolean
+        }
+        Insert: {
+          id?: string
+          author_id: string
+          created_at?: string
+          expires_at?: string | null
+          content: string
+          header?: string | null
+          seeking: 'male' | 'female'
+          location_name?: string | null
+          location_point?: unknown | null
+          post_type: 'location' | 'transit'
+          transit_mode?: 'subway' | 'bus' | 'rail' | 'plane' | null
+          transit_line?: string | null
+          transit_color?: string | null
+          bus_number?: string | null
+          borough?: string | null
+          rail_station?: string | null
+          airport_code?: 'LGA' | 'JFK' | 'EWR' | null
+          flight_number?: string | null
+          verification_question?: string | null
+          verification_answer_hash?: string | null
+          is_expired?: boolean
+        }
+        Update: {
+          id?: string
+          author_id?: string
+          created_at?: string
+          expires_at?: string | null
+          content?: string
+          header?: string | null
+          seeking?: 'male' | 'female'
+          location_name?: string | null
+          location_point?: unknown | null
+          post_type?: 'location' | 'transit'
+          transit_mode?: 'subway' | 'bus' | 'rail' | 'plane' | null
+          transit_line?: string | null
+          transit_color?: string | null
+          bus_number?: string | null
+          borough?: string | null
+          rail_station?: string | null
+          airport_code?: 'LGA' | 'JFK' | 'EWR' | null
+          flight_number?: string | null
+          verification_question?: string | null
+          verification_answer_hash?: string | null
+          is_expired?: boolean
+        }
+      }
+      verification_attempts: {
+        Row: {
+          id: string
+          post_id: string
+          user_id: string
+          answer_given: string
+          was_correct: boolean
+          attempted_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          user_id: string
+          answer_given: string
+          was_correct: boolean
+          attempted_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          user_id?: string
+          answer_given?: string
+          was_correct?: boolean
+          attempted_at?: string
+        }
+      }
+      conversations: {
+        Row: {
+          id: string
+          post_id: string
+          participant_1: string
+          participant_2: string
+          created_at: string
+          is_active: boolean
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          participant_1: string
+          participant_2: string
+          created_at?: string
+          is_active?: boolean
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          participant_1?: string
+          participant_2?: string
+          created_at?: string
+          is_active?: boolean
+        }
+      }
+      messages: {
+        Row: {
+          id: string
+          conversation_id: string
+          sender_id: string
+          content: string
+          content_type: 'text' | 'image' | 'contact_share'
+          created_at: string
+          read_at: string | null
+        }
+        Insert: {
+          id?: string
+          conversation_id: string
+          sender_id: string
+          content: string
+          content_type?: 'text' | 'image' | 'contact_share'
+          created_at?: string
+          read_at?: string | null
+        }
+        Update: {
+          id?: string
+          conversation_id?: string
+          sender_id?: string
+          content?: string
+          content_type?: 'text' | 'image' | 'contact_share'
+          created_at?: string
+          read_at?: string | null
+        }
+      }
+      contact_channels: {
+        Row: {
+          id: string
+          user_id: string
+          channel_type: 'instagram' | 'phone' | 'snapchat' | 'email'
+          channel_value: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          channel_type: 'instagram' | 'phone' | 'snapchat' | 'email'
+          channel_value: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          channel_type?: 'instagram' | 'phone' | 'snapchat' | 'email'
+          channel_value?: string
+        }
+      }
+    }
+    Views: {
+      public_posts: {
+        Row: Omit<Database['public']['Tables']['posts']['Row'], 'verification_answer_hash' | 'search_vector'>
+      }
+    }
+    Functions: Record<string, never>
+    Enums: Record<string, never>
+  }
+}
+
+// Convenience type aliases
+export type Tables<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Row']
+
+export type InsertTables<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Insert']
+
+export type UpdateTables<T extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][T]['Update']
