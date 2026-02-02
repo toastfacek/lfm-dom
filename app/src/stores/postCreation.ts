@@ -1,5 +1,14 @@
 import { create } from 'zustand'
-import type { Seeking } from '../lib/types'
+import type { Seeking, PostType, TransitMode, SubwayColor, Borough, RailStation } from '../lib/types'
+
+export interface TransitMeta {
+  mode: TransitMode
+  line?: string
+  color?: SubwayColor
+  busNumber?: string
+  borough?: Borough
+  station?: RailStation
+}
 
 interface PostCreationState {
   droppedPin: { lat: number; lng: number } | null
@@ -10,6 +19,8 @@ interface PostCreationState {
   locationName: string
   verificationQuestion: string
   verificationAnswer: string
+  postType: PostType
+  transitMeta: TransitMeta | null
 }
 
 interface PostCreationActions {
@@ -23,6 +34,8 @@ interface PostCreationActions {
   setLocationName: (name: string) => void
   setVerificationQuestion: (question: string) => void
   setVerificationAnswer: (answer: string) => void
+  setPostType: (postType: PostType) => void
+  setTransitMeta: (meta: TransitMeta | null) => void
   resetForm: () => void
 }
 
@@ -35,6 +48,8 @@ const initialState: PostCreationState = {
   locationName: '',
   verificationQuestion: '',
   verificationAnswer: '',
+  postType: 'location',
+  transitMeta: null,
 }
 
 export const usePostCreationStore = create<
@@ -51,5 +66,7 @@ export const usePostCreationStore = create<
   setVerificationQuestion: (question) =>
     set({ verificationQuestion: question }),
   setVerificationAnswer: (answer) => set({ verificationAnswer: answer }),
+  setPostType: (postType) => set({ postType }),
+  setTransitMeta: (meta) => set({ transitMeta: meta }),
   resetForm: () => set(initialState),
 }))
