@@ -75,9 +75,31 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const handlePublish = useCallback(async () => {
     if (!canPublish || !user || !droppedPin) return
 
-    if (!profile) {
-      setPublishError('Your profile is still loading. Please wait a moment and try again.')
-      return
+    // If profile hasn't loaded yet, try fetching it once before giving up.
+    // This covers race conditions where ensureProfile hasn't completed or
+    // failed silently during initialize().
+    let currentProfile = profile
+    if (!currentProfile) {
+      console.warn('[LFM Publish] profile is null — attempting inline fetch for', user.id)
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', user.id)
+        .single()
+
+      if (error) {
+        console.error('[LFM Publish] inline profile fetch failed:', error.message, error.code)
+      }
+
+      if (data) {
+        // Update the store so future publishes don't need this fallback
+        useAuthStore.setState({ profile: data })
+        currentProfile = data
+      } else {
+        console.error('[LFM Publish] no user row exists for', user.id, '— ensureProfile likely failed')
+        setPublishError('Your profile could not be loaded. Try signing out and back in.')
+        return
+      }
     }
 
     setIsPublishing(true)
