@@ -9,6 +9,7 @@ export function SearchBar({ className = '' }: SearchBarProps) {
   const query = useSearchStore((s) => s.query)
   const setQuery = useSearchStore((s) => s.setQuery)
   const isSearching = useSearchStore((s) => s.isSearching)
+  const error = useSearchStore((s) => s.error)
   const clearSearch = useSearchStore((s) => s.clearSearch)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -94,6 +95,9 @@ export function SearchBar({ className = '' }: SearchBarProps) {
           </button>
         )}
       </div>
+      {error && (
+        <p className="text-xs text-red-500 mt-1 px-5">{error}</p>
+      )}
     </div>
   )
 }

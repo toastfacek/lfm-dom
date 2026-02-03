@@ -166,7 +166,7 @@ export function DiscoverPage() {
   const postsSource = livePosts.length > 0 ? livePosts : SAMPLE_POSTS
 
   // Search
-  useSearch()
+  useSearch(postsSource)
   const searchResults = useSearchStore((s) => s.results)
   const searchQuery = useSearchStore((s) => s.query)
   const isSearchActive = searchResults !== null
