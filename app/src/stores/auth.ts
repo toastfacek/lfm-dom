@@ -33,6 +33,47 @@ interface AuthActions {
   clearAuthError: () => void
 }
 
+// Helper: ensure user row exists + fetch profile (module-level so all
+// actions can call it — verifyOtp, onAuthStateChange, getSession, etc.)
+async function ensureProfile(
+  userId: string,
+  set: (fn: (state: AuthState) => void) => void,
+) {
+  const { data: existingProfile } = await supabase
+    .from('users')
+    .select('id')
+    .eq('id', userId)
+    .single()
+
+  if (!existingProfile) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error: insertError } = await supabase.from('users').insert({
+      id: userId,
+      is_anonymous: false,
+    } as any)
+
+    if (insertError) {
+      console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
+    }
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('users')
+    .select('*')
+    .eq('id', userId)
+    .single()
+
+  if (profileError) {
+    console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)
+  }
+
+  if (profile) {
+    set((state) => { state.profile = profile })
+  } else {
+    console.error('[LFM Auth] ensureProfile: no profile after insert for', userId)
+  }
+}
+
 export const useAuthStore = create<AuthState & AuthActions>()(
   immer((set) => ({
     user: null,
@@ -45,43 +86,6 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
     initialize: async () => {
       try {
-        // Helper: ensure user row + fetch profile
-        const ensureProfile = async (userId: string) => {
-          const { data: existingProfile } = await supabase
-            .from('users')
-            .select('id')
-            .eq('id', userId)
-            .single()
-
-          if (!existingProfile) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const { error: insertError } = await supabase.from('users').insert({
-              id: userId,
-              is_anonymous: false,
-            } as any)
-
-            if (insertError) {
-              console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
-            }
-          }
-
-          const { data: profile, error: profileError } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', userId)
-            .single()
-
-          if (profileError) {
-            console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)
-          }
-
-          if (profile) {
-            set((state) => { state.profile = profile })
-          } else {
-            console.error('[LFM Auth] ensureProfile: no profile after insert for', userId)
-          }
-        }
-
         // 1. Listen for future auth changes (sign-in, sign-out, token refresh).
         //    Note: INITIAL_SESSION fires during createClient() — before this
         //    listener exists — so we cannot rely on catching it here. The
@@ -93,7 +97,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
               state.user = session.user
               state.isAuthSheetOpen = false
             })
-            await ensureProfile(session.user.id)
+            await ensureProfile(session.user.id, set)
           } else if (event === 'SIGNED_OUT') {
             set((state) => {
               state.session = null
@@ -125,7 +129,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.user = session.user
             state.isAuthSheetOpen = false
           })
-          await ensureProfile(session.user.id)
+          await ensureProfile(session.user.id, set)
         } else if (initError) {
           // PKCE exchange failed — clear the stale ?code= from URL to prevent
           // the user from getting stuck (the code is single-use anyway)
@@ -184,6 +188,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.user = data.session?.user ?? null
             state.isAuthSheetOpen = false
           })
+          await ensureProfile(data.session.user.id, set)
         }
       } catch {
         set((state) => { state.authError = 'Invalid code' })
