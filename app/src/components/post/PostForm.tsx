@@ -6,6 +6,7 @@ import { usePostCreationStore } from '../../stores/postCreation'
 import { useAuthStore } from '../../stores/auth'
 import { supabase } from '../../lib/supabase'
 import { embedPost } from '../../lib/embed-post'
+import type { GeocodedPlace } from '../../lib/mapbox-geocoding'
 
 // ---------------------------------------------------------------------------
 // PostForm — shared form for the unified post creation flow
@@ -13,12 +14,13 @@ import { embedPost } from '../../lib/embed-post'
 
 interface PostFormProps {
   geocodedAddress?: string
+  geocodedPlace?: GeocodedPlace | null
   isGeocoding?: boolean
   onCancel: () => void
   onLocationChange: (lat: number, lng: number) => void
 }
 
-export function PostForm({ geocodedAddress, isGeocoding, onCancel, onLocationChange }: PostFormProps) {
+export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel, onLocationChange }: PostFormProps) {
   const navigate = useNavigate()
   const [isPublishing, setIsPublishing] = useState(false)
 
@@ -140,6 +142,7 @@ export function PostForm({ geocodedAddress, isGeocoding, onCancel, onLocationCha
         value={locationName}
         isGeocoding={isGeocoding}
         fullAddress={geocodedAddress}
+        geocodedPlace={geocodedPlace}
         onSelect={handleLocationSelect}
       />
 

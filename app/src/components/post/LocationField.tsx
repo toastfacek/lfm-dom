@@ -19,10 +19,11 @@ interface LocationFieldProps {
   value: string
   isGeocoding?: boolean
   fullAddress?: string
+  geocodedPlace?: GeocodedPlace | null
   onSelect: (selection: LocationSelection) => void
 }
 
-export function LocationField({ value, isGeocoding, fullAddress, onSelect }: LocationFieldProps) {
+export function LocationField({ value, isGeocoding, fullAddress, geocodedPlace, onSelect }: LocationFieldProps) {
   const [isSearching, setIsSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [venueResults, setVenueResults] = useState<GeocodedPlace[]>([])
@@ -121,20 +122,45 @@ export function LocationField({ value, isGeocoding, fullAddress, onSelect }: Loc
 
       {/* Default read-only state */}
       {!isOpen && (
-        <button
-          type="button"
-          onClick={handleOpen}
-          className="w-full text-left rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 transition-colors hover:border-warm-300 focus:outline-none focus:ring-2 focus:ring-teal/30"
-        >
-          {isGeocoding ? (
-            <span className="flex items-center gap-2 text-warm-400">
-              <span className="w-4 h-4 border-2 border-warm-300 border-t-teal rounded-full animate-spin" />
-              Resolving location...
-            </span>
-          ) : (
-            <span>{value || 'Tap to search for a location'}</span>
+        <>
+          <button
+            type="button"
+            onClick={handleOpen}
+            className="w-full text-left rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] transition-colors hover:border-warm-300 focus:outline-none focus:ring-2 focus:ring-teal/30"
+          >
+            {isGeocoding ? (
+              <span className="flex items-center gap-2 text-warm-400">
+                <span className="w-4 h-4 border-2 border-warm-300 border-t-teal rounded-full animate-spin" />
+                Resolving location...
+              </span>
+            ) : value ? (
+              <span className="text-warm-800">{value}</span>
+            ) : (
+              <span className="flex items-center gap-2 text-warm-400">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                Search your location
+              </span>
+            )}
+          </button>
+
+          {/* Suggestion chip: use the reverse-geocoded pin location */}
+          {!value && geocodedPlace && !isGeocoding && (
+            <button
+              type="button"
+              onClick={() => onSelect({ type: 'venue', name: geocodedPlace.name, lat: geocodedPlace.lat, lng: geocodedPlace.lng })}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-warm-200 bg-white px-3.5 py-1.5 text-sm text-warm-600 hover:bg-warm-50 hover:border-warm-300 transition-colors"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-warm-400">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              Use pinned location: {geocodedPlace.name}
+            </button>
           )}
-        </button>
+        </>
       )}
 
       {/* Search mode */}

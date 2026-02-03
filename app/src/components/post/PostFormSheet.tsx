@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion'
 import { PostForm } from './PostForm'
 import { useIsDesktop } from '../../hooks/useMediaQuery'
+import type { GeocodedPlace } from '../../lib/mapbox-geocoding'
 
 // ---------------------------------------------------------------------------
 // PostFormSheet — mobile bottom sheet / desktop side panel wrapper
@@ -9,13 +10,14 @@ import { useIsDesktop } from '../../hooks/useMediaQuery'
 
 interface PostFormSheetProps {
   geocodedAddress?: string
+  geocodedPlace?: GeocodedPlace | null
   isGeocoding?: boolean
   onCancel: () => void
   onLocationChange: (lat: number, lng: number) => void
   onDismiss: () => void
 }
 
-export function PostFormSheet({ geocodedAddress, isGeocoding, onCancel, onLocationChange, onDismiss }: PostFormSheetProps) {
+export function PostFormSheet({ geocodedAddress, geocodedPlace, isGeocoding, onCancel, onLocationChange, onDismiss }: PostFormSheetProps) {
   const isDesktop = useIsDesktop()
 
   if (isDesktop) {
@@ -29,6 +31,7 @@ export function PostFormSheet({ geocodedAddress, isGeocoding, onCancel, onLocati
       >
         <PostForm
           geocodedAddress={geocodedAddress}
+          geocodedPlace={geocodedPlace}
           isGeocoding={isGeocoding}
           onCancel={onCancel}
           onLocationChange={onLocationChange}
@@ -40,6 +43,7 @@ export function PostFormSheet({ geocodedAddress, isGeocoding, onCancel, onLocati
   return (
     <MobileSheet
       geocodedAddress={geocodedAddress}
+      geocodedPlace={geocodedPlace}
       isGeocoding={isGeocoding}
       onCancel={onCancel}
       onLocationChange={onLocationChange}
@@ -51,7 +55,7 @@ export function PostFormSheet({ geocodedAddress, isGeocoding, onCancel, onLocati
 // ---------------------------------------------------------------------------
 // Mobile bottom sheet with drag-to-dismiss
 // ---------------------------------------------------------------------------
-function MobileSheet({ geocodedAddress, isGeocoding, onCancel, onLocationChange, onDismiss }: PostFormSheetProps) {
+function MobileSheet({ geocodedAddress, geocodedPlace, isGeocoding, onCancel, onLocationChange, onDismiss }: PostFormSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const y = useMotionValue(0)
   const opacity = useTransform(y, [0, 300], [1, 0.3])
@@ -100,6 +104,7 @@ function MobileSheet({ geocodedAddress, isGeocoding, onCancel, onLocationChange,
       >
         <PostForm
           geocodedAddress={geocodedAddress}
+          geocodedPlace={geocodedPlace}
           isGeocoding={isGeocoding}
           onCancel={onCancel}
           onLocationChange={onLocationChange}

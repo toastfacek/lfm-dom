@@ -36,19 +36,6 @@ export function UnifiedPostPage() {
 
   // Reverse geocode
   const { place: geocodedPlace, isLoading: isGeocoding } = useReverseGeocode(droppedPin)
-  const userEditedRef = useRef(false)
-
-  // Auto-populate location name from geocode
-  useEffect(() => {
-    if (geocodedPlace && !userEditedRef.current) {
-      setLocationName(geocodedPlace.name)
-    }
-  }, [geocodedPlace, setLocationName])
-
-  // Reset user-edited flag when pin changes
-  useEffect(() => {
-    userEditedRef.current = false
-  }, [droppedPin?.lat, droppedPin?.lng])
 
   // Reset form on unmount
   useEffect(() => {
@@ -133,7 +120,6 @@ export function UnifiedPostPage() {
 
     marker.on('dragend', () => {
       const lngLat = marker.getLngLat()
-      userEditedRef.current = false
       setDroppedPin({ lat: lngLat.lat, lng: lngLat.lng })
     })
 
@@ -143,7 +129,6 @@ export function UnifiedPostPage() {
   // Location change callback for LocationField — moves pin + map
   const handleLocationChange = useCallback((lat: number, lng: number) => {
     setDroppedPin({ lat, lng })
-    userEditedRef.current = true // location was set via search, not geocode
     mapRef.current?.flyTo({ center: [lng, lat], zoom: 15, duration: 800 })
   }, [setDroppedPin])
 
@@ -151,7 +136,6 @@ export function UnifiedPostPage() {
   const handleCancel = useCallback(() => {
     setDroppedPin(null)
     setLocationName('')
-    userEditedRef.current = false
     usePostCreationStore.getState().setPostType('location')
     usePostCreationStore.getState().setTransitMeta(null)
   }, [setDroppedPin, setLocationName])
@@ -189,6 +173,7 @@ export function UnifiedPostPage() {
             {droppedPin && (
               <PostFormSheet
                 geocodedAddress={geocodedPlace?.fullAddress}
+                geocodedPlace={geocodedPlace}
                 isGeocoding={isGeocoding}
                 onCancel={handleCancel}
                 onLocationChange={handleLocationChange}
@@ -205,6 +190,7 @@ export function UnifiedPostPage() {
           {droppedPin && (
             <PostFormSheet
               geocodedAddress={geocodedPlace?.fullAddress}
+              geocodedPlace={geocodedPlace}
               isGeocoding={isGeocoding}
               onCancel={handleCancel}
               onLocationChange={handleLocationChange}
