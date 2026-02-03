@@ -319,8 +319,7 @@ export function DiscoverPage() {
       el.style.transition = 'filter 0.2s ease'
       el.style.willChange = 'filter'
 
-      el.addEventListener('click', (e) => {
-        e.stopPropagation()
+      const selectPin = () => {
         setSelectedPost(post)
         const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
         setActivePostIndex(idx >= 0 ? idx : null)
@@ -330,6 +329,30 @@ export function DiscoverPage() {
           duration: 800,
           ...(!isDesktopRef.current && { offset: [0, -140] }),
         })
+      }
+
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        selectPin()
+      })
+
+      // Mobile: Mapbox sets touch-action:none on its container, which can
+      // prevent touch-to-click synthesis. Handle taps directly via touchend.
+      let touchStart: { x: number; y: number } | null = null
+      el.addEventListener('touchstart', (e) => {
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      }, { passive: true })
+      el.addEventListener('touchend', (e) => {
+        if (!touchStart) return
+        const touch = e.changedTouches[0]
+        const dx = Math.abs(touch.clientX - touchStart.x)
+        const dy = Math.abs(touch.clientY - touchStart.y)
+        touchStart = null
+        if (dx < 10 && dy < 10) {
+          e.preventDefault()
+          e.stopPropagation()
+          selectPin()
+        }
       })
 
       markerElementsRef.current.set(post.id, el)
