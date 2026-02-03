@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -26,6 +26,9 @@ export function UnifiedPostPage() {
   const setLocationName = usePostCreationStore((s) => s.setLocationName)
   const resetForm = usePostCreationStore((s) => s.resetForm)
 
+  // Form visibility — show immediately, dismiss on drag-down (mobile)
+  const [formVisible, setFormVisible] = useState(true)
+
   // Auth — gate form on pin drop, not on page load
   const user = useAuthStore((s) => s.user)
   const isLoading = useAuthStore((s) => s.isLoading)
@@ -41,6 +44,11 @@ export function UnifiedPostPage() {
   useEffect(() => {
     return () => { resetForm() }
   }, [resetForm])
+
+  // Re-show form when user drops a pin (e.g. after dismissing on mobile)
+  useEffect(() => {
+    if (droppedPin) setFormVisible(true)
+  }, [droppedPin])
 
   // After auth completes, if we had a pending pin, apply it
   useEffect(() => {
@@ -132,17 +140,18 @@ export function UnifiedPostPage() {
     mapRef.current?.flyTo({ center: [lng, lat], zoom: 15, duration: 800 })
   }, [setDroppedPin])
 
-  // Cancel: clear pin but stay on page
+  // Cancel: clear pin + hide form
   const handleCancel = useCallback(() => {
     setDroppedPin(null)
     setLocationName('')
     usePostCreationStore.getState().setPostType('location')
     usePostCreationStore.getState().setTransitMeta(null)
+    setFormVisible(false)
   }, [setDroppedPin, setLocationName])
 
   // Dismiss sheet (drag down on mobile) — keep pin on map
   const handleDismiss = useCallback(() => {
-    // Don't clear pin — user can tap pin or map to reopen
+    setFormVisible(false)
   }, [])
 
   return (
@@ -151,9 +160,9 @@ export function UnifiedPostPage() {
       <div className="flex-1 relative">
         <div ref={mapContainerRef} className="w-full h-full" />
 
-        {/* Instruction overlay — shown until pin is placed */}
+        {/* Instruction overlay — shown when form is dismissed */}
         <AnimatePresence>
-          {!droppedPin && (
+          {!formVisible && (
             <motion.div
               className="absolute top-3 left-0 right-0 flex justify-center z-10 pointer-events-none"
               initial={{ opacity: 0, y: -8 }}
@@ -170,7 +179,7 @@ export function UnifiedPostPage() {
         {/* Mobile: Form sheet overlays the map */}
         {!isDesktop && (
           <AnimatePresence>
-            {droppedPin && (
+            {formVisible && (
               <PostFormSheet
                 geocodedAddress={geocodedPlace?.fullAddress}
                 geocodedPlace={geocodedPlace}
@@ -184,20 +193,16 @@ export function UnifiedPostPage() {
         )}
       </div>
 
-      {/* Desktop: Side panel */}
+      {/* Desktop: Side panel — always visible */}
       {isDesktop && (
-        <AnimatePresence>
-          {droppedPin && (
-            <PostFormSheet
-              geocodedAddress={geocodedPlace?.fullAddress}
-              geocodedPlace={geocodedPlace}
-              isGeocoding={isGeocoding}
-              onCancel={handleCancel}
-              onLocationChange={handleLocationChange}
-              onDismiss={handleDismiss}
-            />
-          )}
-        </AnimatePresence>
+        <PostFormSheet
+          geocodedAddress={geocodedPlace?.fullAddress}
+          geocodedPlace={geocodedPlace}
+          isGeocoding={isGeocoding}
+          onCancel={handleCancel}
+          onLocationChange={handleLocationChange}
+          onDismiss={handleDismiss}
+        />
       )}
     </div>
   )

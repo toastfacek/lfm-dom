@@ -137,6 +137,13 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         </button>
       </div>
 
+      {/* Directional heading — shown until a location is set */}
+      {!droppedPin && (
+        <p className="text-sm text-warm-500 -mt-2">
+          Tap the map or search location
+        </p>
+      )}
+
       {/* Location field with search */}
       <LocationField
         value={locationName}
