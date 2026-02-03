@@ -50,7 +50,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
-  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !!profile && !isPublishing
+  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
 
   const handleLocationSelect = useCallback((selection: LocationSelection) => {
     setLocationName(selection.name)
@@ -73,7 +73,12 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   }, [setLocationName, setPostType, setTransitMeta, onLocationChange])
 
   const handlePublish = useCallback(async () => {
-    if (!canPublish || !user || !profile || !droppedPin) return
+    if (!canPublish || !user || !droppedPin) return
+
+    if (!profile) {
+      setPublishError('Your profile is still loading. Please wait a moment and try again.')
+      return
+    }
 
     setIsPublishing(true)
     setPublishError(null)
