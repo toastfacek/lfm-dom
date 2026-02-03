@@ -41,30 +41,38 @@ async function ensureProfile(
   userId: string,
   set: (fn: (state: AuthState) => void) => void,
 ): Promise<boolean> {
-  const { data: existingProfile } = await supabase
+  const { data: existingProfile, error: existingError } = await supabase
     .from('users')
-    .select('id')
+    .select('*')
     .eq('id', userId)
-    .single()
+    .maybeSingle()
 
-  if (!existingProfile) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error: insertError } = await supabase.from('users').insert({
-      id: userId,
-      is_anonymous: false,
-    } as any)
+  if (existingError) {
+    console.error('[LFM Auth] ensureProfile initial fetch failed:', existingError.message, existingError.code)
+    return false
+  }
 
-    if (insertError && insertError.code !== '23505') {
-      // 23505 = unique_violation — another call already inserted, that's fine
-      console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
-    }
+  if (existingProfile) {
+    set((state) => { state.profile = existingProfile })
+    return true
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error: insertError } = await supabase.from('users').insert({
+    id: userId,
+    is_anonymous: false,
+  } as any)
+
+  if (insertError && insertError.code !== '23505') {
+    // 23505 = unique_violation — another call already inserted, that's fine
+    console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
   }
 
   const { data: profile, error: profileError } = await supabase
     .from('users')
     .select('*')
     .eq('id', userId)
-    .single()
+    .maybeSingle()
 
   if (profileError) {
     console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)
@@ -114,9 +122,18 @@ export const useAuthStore = create<AuthState & AuthActions>()(
               state.isAuthSheetOpen = false
             })
             try {
-              await ensureProfile(session.user.id, set)
+              const ok = await withTimeout(
+                ensureProfile(session.user.id, set),
+                5000,
+                'ensureProfile',
+              )
+              if (!ok) {
+                console.warn('[LFM Auth] ensureProfile failed in onAuthStateChange — retrying once')
+                await useAuthStore.getState().retryProfile()
+              }
             } catch (error) {
               console.error('[LFM Auth] ensureProfile failed in onAuthStateChange:', error)
+              await useAuthStore.getState().retryProfile()
             }
           } else if (event === 'SIGNED_OUT') {
             set((state) => {
@@ -149,7 +166,20 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.user = session.user
             state.isAuthSheetOpen = false
           })
-          await ensureProfile(session.user.id, set)
+          try {
+            const ok = await withTimeout(
+              ensureProfile(session.user.id, set),
+              5000,
+              'ensureProfile',
+            )
+            if (!ok) {
+              console.warn('[LFM Auth] ensureProfile failed during initialize — retrying once')
+              await useAuthStore.getState().retryProfile()
+            }
+          } catch (error) {
+            console.error('[LFM Auth] ensureProfile failed during initialize:', error)
+            await useAuthStore.getState().retryProfile()
+          }
         } else if (initError) {
           // PKCE exchange failed — clear the stale ?code= from URL to prevent
           // the user from getting stuck (the code is single-use anyway)
@@ -278,6 +308,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
     retryProfile: async (): Promise<boolean> => {
       const state = useAuthStore.getState() as AuthState
       if (!state.user) return false
+      if (state.profile) return true
 
       try {
         // Refresh the session with a timeout so we don't hang

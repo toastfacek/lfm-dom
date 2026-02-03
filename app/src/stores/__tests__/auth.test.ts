@@ -167,7 +167,7 @@ describe('initialize', () => {
     vi.mocked(supabase.from).mockReturnValue({
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({ data: { id: 'user-oauth' }, error: null }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'user-oauth' }, error: null }),
         }),
       }),
       insert: vi.fn().mockResolvedValue({ error: null }),
