@@ -75,44 +75,38 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const handlePublish = useCallback(async () => {
     if (!canPublish || !user || !droppedPin) return
 
-    // If profile hasn't loaded yet, try fetching it once before giving up.
-    // This covers race conditions where ensureProfile hasn't completed or
-    // failed silently during initialize().
-    let currentProfile = profile
-    if (!currentProfile) {
-      console.warn('[LFM Publish] profile is null — refreshing session and retrying')
-
-      // Force token refresh — an expired JWT causes all Supabase queries to 401
-      const { error: refreshError } = await supabase.auth.refreshSession()
-      if (refreshError) {
-        console.error('[LFM Publish] session refresh failed:', refreshError.message)
-      }
-
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', user.id)
-        .single()
-
-      if (error) {
-        console.error('[LFM Publish] inline profile fetch failed:', error.message, error.code)
-      }
-
-      if (data) {
-        // Update the store so future publishes don't need this fallback
-        useAuthStore.setState({ profile: data })
-        currentProfile = data
-      } else {
-        console.error('[LFM Publish] no user row exists for', user.id, '— ensureProfile likely failed')
-        setPublishError('Your profile could not be loaded. Try signing out and back in.')
-        return
-      }
-    }
-
     setIsPublishing(true)
     setPublishError(null)
 
     try {
+      // If profile hasn't loaded yet, try fetching it once before giving up.
+      let currentProfile = profile
+      if (!currentProfile) {
+        console.warn('[LFM Publish] profile is null — refreshing session and retrying')
+
+        const { error: refreshError } = await supabase.auth.refreshSession()
+        if (refreshError) {
+          console.error('[LFM Publish] session refresh failed:', refreshError.message)
+        }
+
+        const { data, error } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', user.id)
+          .single()
+
+        if (error) {
+          console.error('[LFM Publish] inline profile fetch failed:', error.message, error.code)
+        }
+
+        if (data) {
+          useAuthStore.setState({ profile: data })
+          currentProfile = data
+        } else {
+          setPublishError('Your profile could not be loaded. Try signing out and back in.')
+          return
+        }
+      }
       // Build the insert payload
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const payload: Record<string, any> = {
