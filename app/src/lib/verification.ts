@@ -32,7 +32,11 @@ export async function submitVerification(
 
   if (error) {
     console.error('Verification error:', error)
-    throw new Error(error.message || 'Failed to submit verification')
+    // On non-2xx, the response body is still in `data`
+    const detail = (data && typeof data === 'object' && data.error)
+      ? data.error
+      : (error.message || 'Failed to submit verification')
+    throw new Error(detail)
   }
 
   if (!data || typeof data !== 'object') {
