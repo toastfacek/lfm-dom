@@ -46,6 +46,7 @@ async function ensureProfile(
     .select('*')
     .eq('id', userId)
     .maybeSingle()
+    .overrideTypes<Tables['users']['Row'], { merge: false }>()
 
   if (existingError) {
     console.error('[LFM Auth] ensureProfile initial fetch failed:', existingError.message, existingError.code)
@@ -73,6 +74,7 @@ async function ensureProfile(
     .select('*')
     .eq('id', userId)
     .maybeSingle()
+    .overrideTypes<Tables['users']['Row'], { merge: false }>()
 
   if (profileError) {
     console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)

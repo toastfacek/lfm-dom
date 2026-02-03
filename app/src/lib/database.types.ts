@@ -46,6 +46,7 @@ export interface Database {
           week_reset_at?: string
           subscription_tier?: 'free' | 'premium'
         }
+        Relationships: []
       }
       posts: {
         Row: {
@@ -118,6 +119,7 @@ export interface Database {
           verification_answer_hash?: string | null
           is_expired?: boolean
         }
+        Relationships: []
       }
       verification_attempts: {
         Row: {
@@ -144,6 +146,7 @@ export interface Database {
           was_correct?: boolean
           attempted_at?: string
         }
+        Relationships: []
       }
       conversations: {
         Row: {
@@ -170,6 +173,7 @@ export interface Database {
           created_at?: string
           is_active?: boolean
         }
+        Relationships: []
       }
       messages: {
         Row: {
@@ -199,6 +203,7 @@ export interface Database {
           created_at?: string
           read_at?: string | null
         }
+        Relationships: []
       }
       contact_channels: {
         Row: {
@@ -219,11 +224,13 @@ export interface Database {
           channel_type?: 'instagram' | 'phone' | 'snapchat' | 'email'
           channel_value?: string
         }
+        Relationships: []
       }
     }
     Views: {
       public_posts: {
         Row: Omit<Database['public']['Tables']['posts']['Row'], 'verification_answer_hash' | 'search_vector'>
+        Relationships: []
       }
     }
     Functions: Record<string, never>
