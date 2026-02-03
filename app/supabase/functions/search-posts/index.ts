@@ -10,7 +10,16 @@ Deno.serve(async (req) => {
     return new Response('Method not allowed', { status: 405 })
   }
 
-  const { query } = await req.json()
+  let query: string
+  try {
+    const body = await req.json()
+    query = body.query
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
 
   if (!query || typeof query !== 'string' || query.trim().length < 3) {
     return new Response(JSON.stringify({ error: 'query must be at least 3 characters' }), {
@@ -41,6 +50,12 @@ Deno.serve(async (req) => {
   }
 
   const embeddingData = await embeddingResponse.json()
+  if (!embeddingData?.data?.length) {
+    return new Response(JSON.stringify({ error: 'Empty embedding response from OpenAI' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
   const queryEmbedding = embeddingData.data[0].embedding
 
   // 2. Call the search_posts RPC

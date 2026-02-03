@@ -58,7 +58,15 @@ serve(async (req) => {
     }
 
     // Parse request body
-    const body: VerifyRequest = await req.json()
+    let body: VerifyRequest
+    try {
+      body = await req.json()
+    } catch {
+      return new Response(
+        JSON.stringify({ success: false, conversation_id: null, error: 'Invalid JSON body' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
     const { post_id, answer } = body
 
     if (!post_id || !answer) {

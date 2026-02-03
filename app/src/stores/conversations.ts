@@ -129,12 +129,11 @@ export const useConversationsStore = create<
 
     // Fetch conversations from Supabase
     fetchConversations: async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
       set((state) => { state.isLoading = true })
 
       try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
         // Fetch conversations with both participants, post, and recent messages
         const { data: dbConversations, error } = await supabase
           .from('conversations')
@@ -170,10 +169,9 @@ export const useConversationsStore = create<
 
     // Send message to Supabase
     sendMessageToSupabase: async (conversationId: string, content: string) => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('Not authenticated')
-
       try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) throw new Error('Not authenticated')
         const { error } = await supabase
           .from('messages')
           .insert({

@@ -7,7 +7,16 @@ Deno.serve(async (req) => {
     return new Response('Method not allowed', { status: 405 })
   }
 
-  const { text } = await req.json()
+  let text: string
+  try {
+    const body = await req.json()
+    text = body.text
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
 
   if (!text || typeof text !== 'string') {
     return new Response(JSON.stringify({ error: 'text is required' }), {
@@ -38,6 +47,12 @@ Deno.serve(async (req) => {
   }
 
   const data = await response.json()
+  if (!data?.data?.length) {
+    return new Response(JSON.stringify({ error: 'Empty embedding response from OpenAI' }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
   const embedding = data.data[0].embedding
 
   return new Response(JSON.stringify({ embedding }), {

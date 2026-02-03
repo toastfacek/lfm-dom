@@ -79,19 +79,25 @@ export function AuthSheet() {
   const handleSendCode = useCallback(async () => {
     if (!email.trim() || isSending) return
     setIsSending(true)
-    await signInWithOtp(email.trim())
-    setIsSending(false)
-    // Read current error from store (not stale closure value)
-    if (!useAuthStore.getState().authError) {
-      setStep('code')
+    try {
+      await signInWithOtp(email.trim())
+      // Read current error from store (not stale closure value)
+      if (!useAuthStore.getState().authError) {
+        setStep('code')
+      }
+    } finally {
+      setIsSending(false)
     }
   }, [email, isSending, signInWithOtp])
 
   const handleVerifyCode = useCallback(async () => {
     if (!code.trim() || !email.trim() || isVerifying) return
     setIsVerifying(true)
-    await verifyOtp(email.trim(), code.trim())
-    setIsVerifying(false)
+    try {
+      await verifyOtp(email.trim(), code.trim())
+    } finally {
+      setIsVerifying(false)
+    }
   }, [code, email, isVerifying, verifyOtp])
 
   const title = getContextualTitle(pendingAction)

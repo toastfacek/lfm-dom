@@ -97,7 +97,11 @@ export const useAuthStore = create<AuthState & AuthActions>()(
               state.user = session.user
               state.isAuthSheetOpen = false
             })
-            await ensureProfile(session.user.id, set)
+            try {
+              await ensureProfile(session.user.id, set)
+            } catch (error) {
+              console.error('[LFM Auth] ensureProfile failed in onAuthStateChange:', error)
+            }
           } else if (event === 'SIGNED_OUT') {
             set((state) => {
               state.session = null

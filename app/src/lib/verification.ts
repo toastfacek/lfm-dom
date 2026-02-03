@@ -35,6 +35,10 @@ export async function submitVerification(
     throw new Error(error.message || 'Failed to submit verification')
   }
 
+  if (!data || typeof data !== 'object') {
+    throw new Error('Unexpected response from verification service')
+  }
+
   if (!data.success) {
     throw new Error(data.error || 'Verification failed')
   }
