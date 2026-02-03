@@ -54,21 +54,31 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             .single()
 
           if (!existingProfile) {
-            await supabase.from('users').insert({
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const { error: insertError } = await supabase.from('users').insert({
               id: userId,
               is_anonymous: false,
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
             } as any)
+
+            if (insertError) {
+              console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
+            }
           }
 
-          const { data: profile } = await supabase
+          const { data: profile, error: profileError } = await supabase
             .from('users')
             .select('*')
             .eq('id', userId)
             .single()
 
+          if (profileError) {
+            console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)
+          }
+
           if (profile) {
             set((state) => { state.profile = profile })
+          } else {
+            console.error('[LFM Auth] ensureProfile: no profile after insert for', userId)
           }
         }
 
