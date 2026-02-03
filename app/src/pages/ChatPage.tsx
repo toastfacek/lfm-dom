@@ -7,6 +7,7 @@ import { useNavigationStore } from '../stores/navigation'
 import { useAuthStore } from '../stores/auth'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { supabase } from '../lib/supabase'
+import type { Tables } from '../lib/database.types'
 import type { Message } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
@@ -113,7 +114,7 @@ export function ChatPage() {
     const conversationId = id
     const channel = supabase
       .channel(`messages:${conversationId}`)
-      .on(
+      .on<Tables<'messages'>>(
         'postgres_changes',
         {
           event: 'INSERT',
@@ -122,8 +123,7 @@ export function ChatPage() {
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const newMsg = payload.new as any
+          const newMsg = payload.new
           const createdAt = newMsg.created_at ?? new Date().toISOString()
           setMessages((prev) => [
             ...prev,

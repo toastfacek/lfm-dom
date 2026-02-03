@@ -5,7 +5,7 @@ vi.mock('../../lib/supabase', () => ({
     auth: {
       getSession: vi.fn(),
       initialize: vi.fn().mockResolvedValue({ error: null }),
-      signOut: vi.fn().mockResolvedValue({}),
+      signOut: vi.fn().mockResolvedValue({ error: null }),
       signInWithOtp: vi.fn(),
       verifyOtp: vi.fn(),
       onAuthStateChange: vi.fn().mockReturnValue({
@@ -123,7 +123,7 @@ describe('signOut', () => {
     expect(state.pendingAction).toBeNull()
 
     // Restore the mock so other tests aren't affected
-    vi.mocked(supabase.auth.signOut).mockResolvedValue({} as any)
+    vi.mocked(supabase.auth.signOut).mockResolvedValue({ error: null })
   })
 })
 
@@ -157,21 +157,23 @@ describe('initialize', () => {
     const mockSession = {
       access_token: 'tok',
       user: { id: 'user-oauth' },
-    }
+    } as unknown as import('@supabase/supabase-js').Session
 
     vi.mocked(supabase.auth.getSession).mockResolvedValueOnce({
       data: { session: mockSession },
       error: null,
-    } as any)
+    })
 
-    vi.mocked(supabase.from).mockReturnValue({
+    const fromStub = {
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
           maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'user-oauth' }, error: null }),
         }),
       }),
       insert: vi.fn().mockResolvedValue({ error: null }),
-    } as any)
+    }
+
+    vi.mocked(supabase.from).mockReturnValue(fromStub as unknown as ReturnType<typeof supabase.from>)
 
     // Auth sheet was open before (e.g. user tried a protected action)
     useAuthStore.setState({ isAuthSheetOpen: true })

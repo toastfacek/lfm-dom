@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer'
 import type { Conversation, Message } from '../lib/types'
 import { SAMPLE_CONVERSATIONS } from '../lib/constants'
 import { supabase } from '../lib/supabase'
+import type { InsertTables } from '../lib/database.types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useAuthStore } from './auth'
 
@@ -254,14 +255,14 @@ export const useConversationsStore = create<
       try {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) throw new Error('Not authenticated')
+        const messageInsert: InsertTables<'messages'> = {
+          conversation_id: conversationId,
+          sender_id: user.id,
+          content,
+        }
         const { error } = await supabase
           .from('messages')
-          .insert({
-            conversation_id: conversationId,
-            sender_id: user.id,
-            content,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any)
+          .insert(messageInsert)
 
         if (error) throw error
 

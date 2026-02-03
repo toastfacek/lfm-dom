@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { supabase } from '../lib/supabase'
 import type { User, Session } from '@supabase/supabase-js'
-import type { Database } from '../lib/database.types'
+import type { Database, InsertTables } from '../lib/database.types'
 
 type Tables = Database['public']['Tables']
 
@@ -58,11 +58,11 @@ async function ensureProfile(
     return true
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error: insertError } = await supabase.from('users').insert({
+  const profileInsert: InsertTables<'users'> = {
     id: userId,
     is_anonymous: false,
-  } as any)
+  }
+  const { error: insertError } = await supabase.from('users').insert(profileInsert)
 
   if (insertError && insertError.code !== '23505') {
     // 23505 = unique_violation — another call already inserted, that's fine

@@ -5,6 +5,7 @@ import { useConversationsStore } from '../../stores/conversations'
 import { useAuthStore } from '../../stores/auth'
 import { EmptyMessages } from '../illustrations/EmptyMessages'
 import { supabase } from '../../lib/supabase'
+import type { Tables } from '../../lib/database.types'
 import type { Conversation, Message } from '../../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
@@ -262,7 +263,7 @@ function ChatPanel({
 
     const channel = supabase
       .channel(`drawer-messages:${conversation.id}`)
-      .on(
+      .on<Tables<'messages'>>(
         'postgres_changes',
         {
           event: 'INSERT',
@@ -271,8 +272,7 @@ function ChatPanel({
           filter: `conversation_id=eq.${conversation.id}`,
         },
         (payload) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const newMsg = payload.new as any
+          const newMsg = payload.new
           const createdAt = newMsg.created_at ?? new Date().toISOString()
           setMessages((prev) => [
             ...prev,

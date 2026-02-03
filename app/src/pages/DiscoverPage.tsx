@@ -15,6 +15,7 @@ import { FilterDropdown } from '../components/discover/FilterDropdown'
 import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
 import { supabase } from '../lib/supabase'
+import type { Tables } from '../lib/database.types'
 import type { Post } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
@@ -165,7 +166,7 @@ export function DiscoverPage() {
   useEffect(() => {
     const channel = supabase
       .channel('posts-changes')
-      .on(
+      .on<Tables<'posts'>>(
         'postgres_changes',
         {
           event: 'INSERT',
@@ -173,8 +174,7 @@ export function DiscoverPage() {
           table: 'posts',
         },
         (payload) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const newPost = payload.new as any
+          const newPost = payload.new
           // Add new post to the list
           const loc = parseLocationPoint(newPost.location_point)
           setLivePosts((prev) => [{
@@ -187,9 +187,9 @@ export function DiscoverPage() {
             date: 'Just now',
             createdAt: newPost.created_at || new Date().toISOString(),
             content: newPost.content,
-            header: newPost.header,
+            header: newPost.header ?? undefined,
             postType: newPost.post_type,
-            verificationQuestion: newPost.verification_question,
+            verificationQuestion: newPost.verification_question ?? undefined,
           }, ...prev])
         }
       )

@@ -6,6 +6,7 @@ import { usePostCreationStore } from '../../stores/postCreation'
 import { useAuthStore } from '../../stores/auth'
 import { supabase } from '../../lib/supabase'
 import { embedPost } from '../../lib/embed-post'
+import type { InsertTables } from '../../lib/database.types'
 import type { GeocodedPlace } from '../../lib/mapbox-geocoding'
 
 // ---------------------------------------------------------------------------
@@ -98,8 +99,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       }
 
       // Build the insert payload
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const payload: Record<string, any> = {
+      const payload: InsertTables<'posts'> = {
         author_id: user.id,
         content: content.trim(),
         seeking,
@@ -119,12 +119,11 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         if (transitMeta.borough) payload.borough = transitMeta.borough
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: newPost, error } = await (supabase
+      const { data: newPost, error } = await supabase
         .from('posts')
-        .insert(payload as any)
+        .insert(payload)
         .select('id')
-        .single() as unknown as Promise<{ data: { id: string } | null; error: any }>)
+        .single()
 
       if (error) throw error
 
