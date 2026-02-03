@@ -219,18 +219,19 @@ export const useAuthStore = create<AuthState & AuthActions>()(
     },
 
     signOut: async () => {
-      try {
-        await supabase.auth.signOut()
-      } catch (error) {
-        console.error('[LFM Auth] signOut error:', error)
-      }
-      // Clear local state regardless of server response
+      // Clear local state IMMEDIATELY — instant UI feedback
       set((state) => {
         state.user = null
         state.session = null
         state.profile = null
         state.pendingAction = null
       })
+      // Drop local tokens + stop refresh timer (no network call)
+      try {
+        await supabase.auth.signOut({ scope: 'local' })
+      } catch (error) {
+        console.error('[LFM Auth] signOut error:', error)
+      }
     },
 
     openAuthSheet: (pendingAction) => {

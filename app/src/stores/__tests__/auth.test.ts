@@ -99,6 +99,32 @@ describe('signOut', () => {
     expect(state.profile).toBeNull()
     expect(state.pendingAction).toBeNull()
   })
+
+  it('clears state immediately even if supabase.auth.signOut is slow', async () => {
+    const { supabase } = await import('../../lib/supabase')
+
+    // Make signOut hang forever (never resolves)
+    vi.mocked(supabase.auth.signOut).mockReturnValue(new Promise(() => {}))
+
+    useAuthStore.setState({
+      user: { id: 'user-1' } as unknown as import('@supabase/supabase-js').User,
+      session: { access_token: 'tok' } as unknown as import('@supabase/supabase-js').Session,
+      profile: { id: 'user-1' } as unknown as import('../../lib/database.types').Tables<'users'>,
+      pendingAction: { type: 'createPost' },
+    })
+
+    // Fire without awaiting — signOut will hang, but state should clear synchronously
+    void useAuthStore.getState().signOut()
+
+    const state = useAuthStore.getState()
+    expect(state.user).toBeNull()
+    expect(state.session).toBeNull()
+    expect(state.profile).toBeNull()
+    expect(state.pendingAction).toBeNull()
+
+    // Restore the mock so other tests aren't affected
+    vi.mocked(supabase.auth.signOut).mockResolvedValue({} as any)
+  })
 })
 
 describe('clearPendingAction', () => {
