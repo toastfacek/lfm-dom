@@ -3,6 +3,9 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || ''
 // NYC bounding box: SW corner to NE corner
 const NYC_BBOX = '-74.259,40.477,-73.700,40.917'
 
+// NYC center for proximity biasing
+const NYC_CENTER = '-73.935,40.730'
+
 export interface GeocodedPlace {
   name: string
   fullAddress: string
@@ -42,6 +45,7 @@ export async function reverseGeocode(
 
 /**
  * Forward geocode — search for places by name, scoped to NYC.
+ * Uses Mapbox Search Box API v1 for better POI coverage.
  * Returns up to 8 results.
  */
 export async function searchPlaces(
@@ -51,7 +55,7 @@ export async function searchPlaces(
 
   try {
     const encoded = encodeURIComponent(query.trim())
-    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encoded}.json?access_token=${MAPBOX_TOKEN}&bbox=${NYC_BBOX}&types=poi,address&limit=8`
+    const url = `https://api.mapbox.com/search/searchbox/v1/forward?q=${encoded}&access_token=${MAPBOX_TOKEN}&proximity=${NYC_CENTER}&bbox=${NYC_BBOX}&types=poi,address&limit=8`
     const res = await fetch(url)
     if (!res.ok) return []
 
@@ -60,16 +64,18 @@ export async function searchPlaces(
 
     return data.features.map(
       (f: {
-        text?: string
-        place_name?: string
-        center: [number, number]
-        properties?: { category?: string }
+        properties?: {
+          name?: string
+          full_address?: string
+          poi_category?: string
+        }
+        geometry?: { coordinates?: [number, number] }
       }) => ({
-        name: f.text || f.place_name || '',
-        fullAddress: f.place_name || '',
-        lat: f.center[1],
-        lng: f.center[0],
-        category: f.properties?.category,
+        name: f.properties?.name || f.properties?.full_address || '',
+        fullAddress: f.properties?.full_address || '',
+        lat: f.geometry?.coordinates?.[1] ?? 0,
+        lng: f.geometry?.coordinates?.[0] ?? 0,
+        category: f.properties?.poi_category,
       }),
     )
   } catch {
