@@ -56,6 +56,22 @@ function pinSvg(color: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Parse location_point from either GeoJSON (REST/PostgREST) or WKT (realtime)
+// ---------------------------------------------------------------------------
+function parseLocationPoint(point: unknown): { lat: number; lng: number } | null {
+  if (!point) return null
+  if (typeof point === 'object' && 'coordinates' in (point as object)) {
+    const coords = (point as { coordinates: number[] }).coordinates
+    return { lat: coords[1], lng: coords[0] }
+  }
+  if (typeof point === 'string') {
+    const m = point.match(/POINT\(([-\d.]+)\s+([-\d.]+)\)/)
+    if (m) return { lat: parseFloat(m[2]), lng: parseFloat(m[1]) }
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
 // DiscoverPage
 // ---------------------------------------------------------------------------
 export function DiscoverPage() {
@@ -92,13 +108,15 @@ export function DiscoverPage() {
           setLivePosts([])
         } else if (data) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const mappedPosts: Post[] = data.map((p: any) => ({
+          const mappedPosts: Post[] = data.map((p: any) => {
+            const loc = parseLocationPoint(p.location_point)
+            return {
             id: p.id,
             author: 'Anonymous', // Will be populated from user profile
             seeking: p.seeking,
             location: p.location_name || 'Unknown location',
-            lat: p.location_point ? parseFloat(p.location_point.coordinates[1]) : 0,
-            lng: p.location_point ? parseFloat(p.location_point.coordinates[0]) : 0,
+            lat: loc?.lat ?? 0,
+            lng: loc?.lng ?? 0,
             date: p.created_at ? formatPostDate(p.created_at) : 'Today',
             createdAt: p.created_at || undefined,
             content: p.content,
@@ -111,7 +129,7 @@ export function DiscoverPage() {
             station: p.rail_station,
             flightNumber: p.flight_number,
             verificationQuestion: p.verification_question,
-          }))
+          }})
           setLivePosts(mappedPosts)
         }
       } catch (error) {
@@ -138,13 +156,14 @@ export function DiscoverPage() {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newPost = payload.new as any
           // Add new post to the list
+          const loc = parseLocationPoint(newPost.location_point)
           setLivePosts((prev) => [{
             id: newPost.id,
             author: 'Anonymous',
             seeking: newPost.seeking,
             location: newPost.location_name || 'Unknown location',
-            lat: newPost.location_point ? parseFloat(newPost.location_point.coordinates[1]) : 0,
-            lng: newPost.location_point ? parseFloat(newPost.location_point.coordinates[0]) : 0,
+            lat: loc?.lat ?? 0,
+            lng: loc?.lng ?? 0,
             date: 'Just now',
             content: newPost.content,
             header: newPost.header,
@@ -196,7 +215,7 @@ export function DiscoverPage() {
     } else if (isSearchActive && searchResults.length === 0) {
       base = []
     } else {
-      base = postsSource.filter((p) => p.postType === 'location')
+      base = [...postsSource]
     }
 
     return base.filter((p) => {
