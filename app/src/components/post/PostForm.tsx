@@ -80,7 +80,14 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
     // failed silently during initialize().
     let currentProfile = profile
     if (!currentProfile) {
-      console.warn('[LFM Publish] profile is null — attempting inline fetch for', user.id)
+      console.warn('[LFM Publish] profile is null — refreshing session and retrying')
+
+      // Force token refresh — an expired JWT causes all Supabase queries to 401
+      const { error: refreshError } = await supabase.auth.refreshSession()
+      if (refreshError) {
+        console.error('[LFM Publish] session refresh failed:', refreshError.message)
+      }
+
       const { data, error } = await supabase
         .from('users')
         .select('*')
