@@ -67,6 +67,26 @@ function parseLocationPoint(point: unknown): { lat: number; lng: number } | null
   if (typeof point === 'string') {
     const m = point.match(/POINT\(([-\d.]+)\s+([-\d.]+)\)/)
     if (m) return { lat: parseFloat(m[2]), lng: parseFloat(m[1]) }
+
+    // EWKB hex string from Supabase Realtime
+    if (/^[0-9a-fA-F]+$/.test(point) && point.length >= 50) {
+      try {
+        const buf = new Uint8Array(point.length / 2)
+        for (let i = 0; i < buf.length; i++) {
+          buf[i] = parseInt(point.substring(i * 2, i * 2 + 2), 16)
+        }
+        const view = new DataView(buf.buffer)
+        const isLE = buf[0] === 1
+        const typeWord = view.getUint32(1, isLE)
+        const hasSRID = (typeWord & 0x20000000) !== 0
+        const off = hasSRID ? 9 : 5
+        const lng = view.getFloat64(off, isLE)
+        const lat = view.getFloat64(off + 8, isLE)
+        if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          return { lat, lng }
+        }
+      } catch { /* fall through */ }
+    }
   }
   return null
 }
@@ -165,6 +185,7 @@ export function DiscoverPage() {
             lat: loc?.lat ?? 0,
             lng: loc?.lng ?? 0,
             date: 'Just now',
+            createdAt: newPost.created_at || new Date().toISOString(),
             content: newPost.content,
             header: newPost.header,
             postType: newPost.post_type,
@@ -181,8 +202,20 @@ export function DiscoverPage() {
     }
   }, [])
 
-  // Use live posts if available, otherwise sample posts
-  const postsSource = livePosts.length > 0 ? livePosts : SAMPLE_POSTS
+  // Merge live posts with sample posts, deduplicating seeded data
+  const postsSource = useMemo(() => {
+    if (livePosts.length === 0) return SAMPLE_POSTS
+
+    const liveIds = new Set(livePosts.map(p => p.id))
+    // Seed data uses deterministic UUIDs: ID "N" → "10000000-0000-0000-0000-{N padded 12}"
+    const sampleToUuid = (id: string) =>
+      `10000000-0000-0000-0000-${id.padStart(12, '0')}`
+
+    const uniqueSamples = SAMPLE_POSTS.filter(
+      p => !liveIds.has(sampleToUuid(p.id))
+    )
+    return [...livePosts, ...uniqueSamples]
+  }, [livePosts])
 
   // Search
   useSearch(postsSource)
@@ -198,9 +231,13 @@ export function DiscoverPage() {
   const activePostIndex = useMapStore((s) => s.activePostIndex)
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
 
-  // Keep navigation store in sync
+  // Keep navigation store in sync + clear stale search on mount
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
-  useEffect(() => { setActiveTab('discover') }, [setActiveTab])
+  const clearSearch = useSearchStore((s) => s.clearSearch)
+  useEffect(() => {
+    setActiveTab('discover')
+    clearSearch()
+  }, [setActiveTab, clearSearch])
 
   // ----- filtered posts (search-aware) -----
   const filteredPosts = useMemo(() => {
