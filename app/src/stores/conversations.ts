@@ -4,6 +4,7 @@ import type { Conversation, Message } from '../lib/types'
 import { SAMPLE_CONVERSATIONS } from '../lib/constants'
 import { supabase } from '../lib/supabase'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { useAuthStore } from './auth'
 
 interface ConversationsState {
   conversations: Conversation[]
@@ -17,6 +18,11 @@ interface ConversationsActions {
   setSelectedConversation: (conversation: Conversation | null) => void
   setReplyText: (text: string) => void
   sendMessage: (conversationId: string, message: Omit<Message, 'id'>) => void
+  receiveMessagePreview: (conversationId: string, payload: {
+    text: string
+    senderId: string
+    createdAt: string
+  }) => void
   addConversation: (conversation: Conversation) => void
   
   // Supabase actions
@@ -33,6 +39,20 @@ function getNextMessageId(messages: Message[]): string {
   return String(maxId + 1)
 }
 
+function formatMessageTimestamp(createdAt: string): string {
+  return new Date(createdAt).toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function bumpConversationToTop(conversations: Conversation[], conversationId: string) {
+  const index = conversations.findIndex((c) => c.id === conversationId)
+  if (index <= 0) return
+  const [conversation] = conversations.splice(index, 1)
+  conversations.unshift(conversation)
+}
+
 // Map DB conversation to frontend type
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): Conversation {
@@ -42,7 +62,12 @@ function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): 
 
   // last_messages is an array from the join; grab the most recent one
   const lastMsg = Array.isArray(dbConv.last_messages) && dbConv.last_messages.length > 0
-    ? dbConv.last_messages[dbConv.last_messages.length - 1]
+    ? dbConv.last_messages.reduce((latest: Record<string, any> | null, msg: Record<string, any>) => {
+      if (!latest) return msg
+      const latestTime = latest.created_at ? new Date(latest.created_at).getTime() : 0
+      const msgTime = msg.created_at ? new Date(msg.created_at).getTime() : 0
+      return msgTime >= latestTime ? msg : latest
+    }, null)
     : null
 
   return {
@@ -54,6 +79,7 @@ function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): 
     timestamp: lastMsg?.created_at
       ? new Date(lastMsg.created_at).toLocaleDateString()
       : new Date(dbConv.created_at).toLocaleDateString(),
+    unreadCount: 0,
     originalPost: {
       author: dbConv.post?.author?.display_name || 'Unknown',
       content: dbConv.post?.content || '',
@@ -64,15 +90,12 @@ function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): 
 
 // Map DB message to frontend type
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapDbMessage(dbMsg: Record<string, any>): Message {
+function mapDbMessage(dbMsg: Record<string, any>, currentUserId: string | null): Message {
   return {
     id: dbMsg.id,
     text: dbMsg.content,
-    isFromMe: dbMsg.is_from_me,
-    timestamp: new Date(dbMsg.created_at).toLocaleTimeString([], { 
-      hour: 'numeric', 
-      minute: '2-digit' 
-    }),
+    isFromMe: currentUserId ? dbMsg.sender_id === currentUserId : false,
+    timestamp: formatMessageTimestamp(dbMsg.created_at),
   }
 }
 
@@ -113,6 +136,9 @@ export const useConversationsStore = create<
         conversation.lastMessage = newMessage.text
         conversation.isFromMe = newMessage.isFromMe
         conversation.timestamp = newMessage.timestamp
+        if (newMessage.isFromMe) {
+          conversation.unreadCount = 0
+        }
 
         if (
           state.selectedConversation &&
@@ -120,6 +146,35 @@ export const useConversationsStore = create<
         ) {
           state.selectedConversation = { ...conversation }
         }
+
+        bumpConversationToTop(state.conversations, conversationId)
+      }),
+
+    receiveMessagePreview: (conversationId, payload) =>
+      set((state) => {
+        const conversation = state.conversations.find((c) => c.id === conversationId)
+        if (!conversation) return
+        const currentUserId = useAuthStore.getState().user?.id ?? null
+
+        const isFromMe = currentUserId ? payload.senderId === currentUserId : false
+        conversation.lastMessage = payload.text
+        conversation.isFromMe = isFromMe
+        conversation.timestamp = formatMessageTimestamp(payload.createdAt)
+        if (!isFromMe) {
+          const isActive = state.selectedConversation?.id === conversationId
+          if (!isActive) {
+            conversation.unreadCount += 1
+          }
+        }
+
+        if (
+          state.selectedConversation &&
+          state.selectedConversation.id === conversationId
+        ) {
+          state.selectedConversation = { ...conversation }
+        }
+
+        bumpConversationToTop(state.conversations, conversationId)
       }),
 
     addConversation: (conversation) =>
@@ -133,7 +188,10 @@ export const useConversationsStore = create<
 
       try {
         const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
+        if (!user) {
+          set((state) => { state.isLoading = false })
+          return
+        }
         // Fetch conversations with both participants, post, and recent messages
         const { data: dbConversations, error } = await supabase
           .from('conversations')
@@ -153,6 +211,30 @@ export const useConversationsStore = create<
         const conversations = (dbConversations || []).map((conv: Record<string, any>) =>
           mapDbConversation(conv, user.id)
         )
+
+        const unreadCounts = new Map<string, number>()
+        if (conversations.length > 0) {
+          const conversationIds = conversations.map((conv) => conv.id)
+          const { data: unreadRows, error: unreadError } = await supabase
+            .from('messages')
+            .select('conversation_id')
+            .in('conversation_id', conversationIds)
+            .neq('sender_id', user.id)
+            .is('read_at', null)
+
+          if (!unreadError && unreadRows) {
+            for (const row of unreadRows as Array<{ conversation_id: string }>) {
+              unreadCounts.set(
+                row.conversation_id,
+                (unreadCounts.get(row.conversation_id) ?? 0) + 1,
+              )
+            }
+          }
+        }
+
+        for (const conversation of conversations) {
+          conversation.unreadCount = unreadCounts.get(conversation.id) ?? 0
+        }
 
         set((state) => {
           state.conversations = conversations
@@ -197,6 +279,7 @@ export const useConversationsStore = create<
 
     // Subscribe to realtime messages
     subscribeToMessages: (conversationId: string) => {
+      const currentUserId = useAuthStore.getState().user?.id ?? null
       const channel = supabase
         .channel(`messages:${conversationId}`)
         .on(
@@ -208,7 +291,7 @@ export const useConversationsStore = create<
             filter: `conversation_id=eq.${conversationId}`,
           },
           (payload) => {
-            const newMessage = mapDbMessage(payload.new)
+            const newMessage = mapDbMessage(payload.new, currentUserId)
             
             set((state) => {
               const conversation = state.conversations.find(
@@ -219,6 +302,13 @@ export const useConversationsStore = create<
                 conversation.lastMessage = newMessage.text
                 conversation.isFromMe = newMessage.isFromMe
                 conversation.timestamp = newMessage.timestamp
+                if (!newMessage.isFromMe) {
+                  const isActive = state.selectedConversation?.id === conversationId
+                  if (!isActive) {
+                    conversation.unreadCount += 1
+                  }
+                }
+                bumpConversationToTop(state.conversations, conversationId)
               }
             })
           }
@@ -229,9 +319,38 @@ export const useConversationsStore = create<
     },
 
     // Mark messages as read
-    markMessagesAsRead: async (_conversationId: string) => {
-      // TODO: Implement read receipts
-      // Type issues with supabase client - needs proper typing
+    markMessagesAsRead: async (conversationId: string) => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
+
+        const { error } = await supabase
+          .from('messages')
+          .update({ read_at: new Date().toISOString() })
+          .eq('conversation_id', conversationId)
+          .neq('sender_id', user.id)
+          .is('read_at', null)
+
+        if (error) throw error
+
+        set((state) => {
+          const conversation = state.conversations.find((c) => c.id === conversationId)
+          if (conversation) {
+            conversation.unreadCount = 0
+          }
+          if (
+            state.selectedConversation &&
+            state.selectedConversation.id === conversationId
+          ) {
+            state.selectedConversation = {
+              ...state.selectedConversation,
+              unreadCount: 0,
+            }
+          }
+        })
+      } catch (error) {
+        console.error('Mark messages read error:', error)
+      }
     },
   })),
 )

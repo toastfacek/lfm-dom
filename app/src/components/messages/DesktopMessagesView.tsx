@@ -147,6 +147,7 @@ function ConversationListPanel({
         ) : (
           conversations.map((conv) => {
             const initial = conv.otherPerson.charAt(0).toUpperCase()
+            const unreadCount = conv.unreadCount ?? 0
             return (
               <button
                 key={conv.id}
@@ -161,9 +162,16 @@ function ConversationListPanel({
                     <span className="font-semibold text-warm-900 text-sm truncate">
                       {conv.otherPerson}
                     </span>
-                    <span className="text-[11px] text-warm-400 whitespace-nowrap shrink-0">
-                      {conv.timestamp}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {unreadCount > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-pink-dark text-white text-[10px] leading-[18px] text-center">
+                          {unreadCount}
+                        </span>
+                      )}
+                      <span className="text-[11px] text-warm-400 whitespace-nowrap">
+                        {conv.timestamp}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-xs text-pink-dark truncate mt-0.5">
                     {conv.location}
@@ -207,6 +215,8 @@ function ChatPanel({
   
   const [messages, setMessages] = useState<Message[]>(conversation.messages)
   const user = useAuthStore((s) => s.user)
+  const receiveMessagePreview = useConversationsStore((s) => s.receiveMessagePreview)
+  const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
 
   // Fetch messages from Supabase
   /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
@@ -238,6 +248,8 @@ function ChatPanel({
         }))
         setMessages(mappedMessages)
       }
+
+      void markMessagesAsRead(conversation.id)
     }
 
     fetchMessages()
@@ -261,6 +273,7 @@ function ChatPanel({
         (payload) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newMsg = payload.new as any
+          const createdAt = newMsg.created_at ?? new Date().toISOString()
           setMessages((prev) => [
             ...prev,
             {
@@ -273,6 +286,14 @@ function ChatPanel({
               }),
             },
           ])
+          receiveMessagePreview(conversation.id, {
+            text: newMsg.content,
+            senderId: newMsg.sender_id,
+            createdAt,
+          })
+          if (newMsg.sender_id !== user?.id) {
+            void markMessagesAsRead(conversation.id)
+          }
         }
       )
       .subscribe()
@@ -282,7 +303,7 @@ function ChatPanel({
     return () => {
       channel.unsubscribe()
     }
-  }, [conversation.id, user])
+  }, [conversation.id, user, receiveMessagePreview, markMessagesAsRead])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })

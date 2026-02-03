@@ -54,6 +54,7 @@ export interface Conversation {
   lastMessage: string
   isFromMe: boolean
   timestamp: string
+  unreadCount: number
   originalPost: {
     author: string
     content: string

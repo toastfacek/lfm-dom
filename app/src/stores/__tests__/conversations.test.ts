@@ -57,6 +57,11 @@ describe('fetchConversations', () => {
       ],
     }
 
+    const mockUnreadIs = vi.fn().mockResolvedValue({ data: [], error: null })
+    const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
+    const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
+    const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
         order: vi.fn().mockResolvedValue({
@@ -65,7 +70,11 @@ describe('fetchConversations', () => {
         }),
       }),
     })
-    mockSupabase.from.mockReturnValue({ select: mockSelect })
+    mockSupabase.from.mockImplementation((table) => {
+      if (table === 'conversations') return { select: mockSelect }
+      if (table === 'messages') return { select: mockUnreadSelect }
+      return {}
+    })
 
     await useConversationsStore.getState().fetchConversations()
 
@@ -101,6 +110,11 @@ describe('fetchConversations', () => {
       ],
     }
 
+    const mockUnreadIs = vi.fn().mockResolvedValue({ data: [], error: null })
+    const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
+    const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
+    const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
         order: vi.fn().mockResolvedValue({
@@ -109,7 +123,11 @@ describe('fetchConversations', () => {
         }),
       }),
     })
-    mockSupabase.from.mockReturnValue({ select: mockSelect })
+    mockSupabase.from.mockImplementation((table) => {
+      if (table === 'conversations') return { select: mockSelect }
+      if (table === 'messages') return { select: mockUnreadSelect }
+      return {}
+    })
 
     await useConversationsStore.getState().fetchConversations()
 
@@ -136,6 +154,11 @@ describe('fetchConversations', () => {
       last_messages: [],
     }
 
+    const mockUnreadIs = vi.fn().mockResolvedValue({ data: [], error: null })
+    const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
+    const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
+    const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
         order: vi.fn().mockResolvedValue({
@@ -144,7 +167,11 @@ describe('fetchConversations', () => {
         }),
       }),
     })
-    mockSupabase.from.mockReturnValue({ select: mockSelect })
+    mockSupabase.from.mockImplementation((table) => {
+      if (table === 'conversations') return { select: mockSelect }
+      if (table === 'messages') return { select: mockUnreadSelect }
+      return {}
+    })
 
     await useConversationsStore.getState().fetchConversations()
 

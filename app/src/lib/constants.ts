@@ -264,6 +264,7 @@ export const SAMPLE_CONVERSATIONS: Conversation[] = [
     lastMessage: 'what can I say, this happens all the time ;) were you in the denim buttondown? Send a photo pls',
     isFromMe: true,
     timestamp: '2 hours ago',
+    unreadCount: 0,
     originalPost: {
       author: 'Finn',
       content: 'to the brunette I saw crushing it, black tube top, wow, I was at table next to you, just wanted to say hey',
@@ -280,6 +281,7 @@ export const SAMPLE_CONVERSATIONS: Conversation[] = [
     lastMessage: "I wasn't focusing much on Marty because I was going over and over our convo!",
     isFromMe: false,
     timestamp: '5 hours ago',
+    unreadCount: 0,
     originalPost: {
       author: 'Jenny',
       content: "we were in line for popcorn and you asked which movie I was there to see, but you went to see Marty Supreme instead. You should've asked for my number!",

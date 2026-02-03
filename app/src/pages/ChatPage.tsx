@@ -32,6 +32,7 @@ export function ChatPage() {
   const sendMessage = useConversationsStore((s) => s.sendMessage)
   const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
   const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
+  const receiveMessagePreview = useConversationsStore((s) => s.receiveMessagePreview)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
   const user = useAuthStore((s) => s.user)
@@ -109,19 +110,21 @@ export function ChatPage() {
   useEffect(() => {
     if (!id || !user || id.startsWith('mock-')) return
 
+    const conversationId = id
     const channel = supabase
-      .channel(`messages:${id}`)
+      .channel(`messages:${conversationId}`)
       .on(
         'postgres_changes',
         {
           event: 'INSERT',
           schema: 'public',
           table: 'messages',
-          filter: `conversation_id=eq.${id}`,
+          filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const newMsg = payload.new as any
+          const createdAt = newMsg.created_at ?? new Date().toISOString()
           setMessages((prev) => [
             ...prev,
             {
@@ -134,6 +137,14 @@ export function ChatPage() {
               }),
             },
           ])
+          receiveMessagePreview(conversationId, {
+            text: newMsg.content,
+            senderId: newMsg.sender_id,
+            createdAt,
+          })
+          if (newMsg.sender_id !== user?.id) {
+            void markMessagesAsRead(conversationId)
+          }
         }
       )
       .subscribe()
@@ -143,7 +154,7 @@ export function ChatPage() {
     return () => {
       channel.unsubscribe()
     }
-  }, [id, user])
+  }, [id, user, receiveMessagePreview])
 
   // If not found, navigate back
   useEffect(() => {

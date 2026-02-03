@@ -70,6 +70,7 @@ export function MessagesPage() {
 
         {conversations.map((conv, index) => {
           const initial = conv.otherPerson.charAt(0).toUpperCase()
+          const unreadCount = conv.unreadCount ?? 0
 
           return (
             <motion.button
@@ -96,9 +97,16 @@ export function MessagesPage() {
                   <span className="font-semibold text-warm-900 text-base truncate">
                     {conv.otherPerson}
                   </span>
-                  <span className="text-xs text-warm-400 whitespace-nowrap shrink-0">
-                    {conv.timestamp}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {unreadCount > 0 && (
+                      <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-pink-dark text-white text-[10px] leading-[18px] text-center">
+                        {unreadCount}
+                      </span>
+                    )}
+                    <span className="text-xs text-warm-400 whitespace-nowrap">
+                      {conv.timestamp}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-sm text-pink-dark truncate mt-1">
                   {conv.location}

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "realtime:smoke": "node scripts/realtime_smoke.mjs",
     "test": "vitest run"
   },
   "dependencies": {
