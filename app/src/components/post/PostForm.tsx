@@ -50,7 +50,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
-  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
+  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing && !!profile
 
   const handleLocationSelect = useCallback((selection: LocationSelection) => {
     setLocationName(selection.name)
@@ -75,38 +75,28 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const handlePublish = useCallback(async () => {
     if (!canPublish || !user || !droppedPin) return
 
+    console.log('[LFM Publish] start', {
+      hasProfile: !!profile,
+      hasUser: !!user,
+      seeking,
+      postType,
+    })
+
     setIsPublishing(true)
     setPublishError(null)
 
     try {
-      // If profile hasn't loaded yet, try fetching it once before giving up.
-      let currentProfile = profile
-      if (!currentProfile) {
-        console.warn('[LFM Publish] profile is null — refreshing session and retrying')
-
-        const { error: refreshError } = await supabase.auth.refreshSession()
-        if (refreshError) {
-          console.error('[LFM Publish] session refresh failed:', refreshError.message)
-        }
-
-        const { data, error } = await supabase
-          .from('users')
-          .select('*')
-          .eq('id', user.id)
-          .single()
-
-        if (error) {
-          console.error('[LFM Publish] inline profile fetch failed:', error.message, error.code)
-        }
-
-        if (data) {
-          useAuthStore.setState({ profile: data })
-          currentProfile = data
-        } else {
+      // Profile should always be loaded (canPublish gates on !!profile),
+      // but guard defensively in case of a race.
+      if (!profile) {
+        console.warn('[LFM Publish] profile is null — retrying via store')
+        const ok = await useAuthStore.getState().retryProfile()
+        if (!ok || !useAuthStore.getState().profile) {
           setPublishError('Your profile could not be loaded. Try signing out and back in.')
           return
         }
       }
+
       // Build the insert payload
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const payload: Record<string, any> = {
@@ -303,7 +293,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         disabled={!canPublish}
         onClick={handlePublish}
       >
-        {isPublishing ? 'Publishing...' : 'Publish'}
+        {isPublishing ? 'Publishing...' : (!profile && !!user) ? 'Loading profile\u2026' : 'Publish'}
       </Button>
     </div>
   )

@@ -31,14 +31,16 @@ interface AuthActions {
   closeAuthSheet: () => void
   clearPendingAction: () => void
   clearAuthError: () => void
+  retryProfile: () => Promise<boolean>
 }
 
 // Helper: ensure user row exists + fetch profile (module-level so all
 // actions can call it — verifyOtp, onAuthStateChange, getSession, etc.)
+// Returns true if profile was set, false otherwise.
 async function ensureProfile(
   userId: string,
   set: (fn: (state: AuthState) => void) => void,
-) {
+): Promise<boolean> {
   const { data: existingProfile } = await supabase
     .from('users')
     .select('id')
@@ -52,7 +54,8 @@ async function ensureProfile(
       is_anonymous: false,
     } as any)
 
-    if (insertError) {
+    if (insertError && insertError.code !== '23505') {
+      // 23505 = unique_violation — another call already inserted, that's fine
       console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
     }
   }
@@ -65,13 +68,26 @@ async function ensureProfile(
 
   if (profileError) {
     console.error('[LFM Auth] ensureProfile fetch failed:', profileError.message, profileError.code)
+    return false
   }
 
   if (profile) {
     set((state) => { state.profile = profile })
-  } else {
-    console.error('[LFM Auth] ensureProfile: no profile after insert for', userId)
+    return true
   }
+
+  console.error('[LFM Auth] ensureProfile: no profile after insert for', userId)
+  return false
+}
+
+/** Race a promise against a timeout. Rejects with an Error on timeout. */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms),
+    ),
+  ])
 }
 
 export const useAuthStore = create<AuthState & AuthActions>()(
@@ -257,6 +273,36 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
     clearAuthError: () => {
       set((state) => { state.authError = null })
+    },
+
+    retryProfile: async (): Promise<boolean> => {
+      const state = useAuthStore.getState() as AuthState
+      if (!state.user) return false
+
+      try {
+        // Refresh the session with a timeout so we don't hang
+        const { error: refreshError } = await withTimeout(
+          supabase.auth.refreshSession(),
+          5000,
+          'refreshSession',
+        )
+        if (refreshError) {
+          console.error('[LFM Auth] retryProfile refresh failed:', refreshError.message)
+        }
+      } catch (err) {
+        console.error('[LFM Auth] retryProfile refresh error:', err)
+      }
+
+      try {
+        return await withTimeout(
+          ensureProfile(state.user.id, set),
+          5000,
+          'ensureProfile',
+        )
+      } catch (err) {
+        console.error('[LFM Auth] retryProfile ensureProfile error:', err)
+        return false
+      }
     },
   })),
 )
