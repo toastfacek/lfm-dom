@@ -55,7 +55,7 @@ export interface Database {
           expires_at: string | null
           content: string
           header: string | null
-          seeking: 'male' | 'female'
+          seeking: 'male' | 'female' | 'na'
           location_name: string | null
           location_point: unknown | null // PostGIS geography type
           post_type: 'location' | 'transit'
@@ -79,7 +79,7 @@ export interface Database {
           expires_at?: string | null
           content: string
           header?: string | null
-          seeking: 'male' | 'female'
+          seeking: 'male' | 'female' | 'na'
           location_name?: string | null
           location_point?: unknown | null
           post_type: 'location' | 'transit'
@@ -102,7 +102,7 @@ export interface Database {
           expires_at?: string | null
           content?: string
           header?: string | null
-          seeking?: 'male' | 'female'
+          seeking?: 'male' | 'female' | 'na'
           location_name?: string | null
           location_point?: unknown | null
           post_type?: 'location' | 'transit'

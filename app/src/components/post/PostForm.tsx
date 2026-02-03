@@ -44,9 +44,13 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
 
   // Auth
   const user = useAuthStore((s) => s.user)
+  const profile = useAuthStore((s) => s.profile)
+
+  // Publish error state
+  const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
-  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
+  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !!profile && !isPublishing
 
   const handleLocationSelect = useCallback((selection: LocationSelection) => {
     setLocationName(selection.name)
@@ -69,9 +73,10 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   }, [setLocationName, setPostType, setTransitMeta, onLocationChange])
 
   const handlePublish = useCallback(async () => {
-    if (!canPublish || !user || !droppedPin) return
+    if (!canPublish || !user || !profile || !droppedPin) return
 
     setIsPublishing(true)
+    setPublishError(null)
 
     try {
       // Build the insert payload
@@ -112,13 +117,26 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
 
       resetForm()
       navigate('/discover')
-    } catch (error) {
+    } catch (error: unknown) {
       console.error('Publish error:', error)
-      alert('Failed to publish post. Please try again.')
+
+      // Map Supabase/network errors to user-friendly messages
+      const supaError = error as { code?: string; message?: string }
+      if (supaError.code === '23503') {
+        setPublishError('Your profile is still loading. Please wait a moment and try again.')
+      } else if (supaError.code === '23514') {
+        setPublishError('Invalid selection. Please update your choices and try again.')
+      } else if (supaError.code === '42501') {
+        setPublishError('Session expired. Please sign in again.')
+      } else if (supaError.message?.includes('fetch') || supaError.message?.includes('network') || supaError.message?.includes('Failed to fetch')) {
+        setPublishError('Network error. Check your connection and try again.')
+      } else {
+        setPublishError('Failed to publish. Please try again.')
+      }
     } finally {
       setIsPublishing(false)
     }
-  }, [canPublish, user, droppedPin, content, seeking, locationName, postType, transitMeta, verificationQuestion, verificationAnswer, resetForm, navigate])
+  }, [canPublish, user, profile, droppedPin, content, seeking, locationName, postType, transitMeta, verificationQuestion, verificationAnswer, resetForm, navigate])
 
   return (
     <div className="space-y-6">
@@ -160,7 +178,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         </label>
         <div className="flex gap-3">
           <button
-            onClick={() => setSeeking('female')}
+            onClick={() => { setSeeking('female'); setPublishError(null) }}
             className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
               seeking === 'female'
                 ? 'bg-pink text-white'
@@ -170,7 +188,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
             A woman
           </button>
           <button
-            onClick={() => setSeeking('male')}
+            onClick={() => { setSeeking('male'); setPublishError(null) }}
             className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
               seeking === 'male'
                 ? 'bg-blue-pin text-white'
@@ -180,14 +198,14 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
             A man
           </button>
           <button
-            onClick={() => setSeeking('na')}
+            onClick={() => { setSeeking('na'); setPublishError(null) }}
             className={`flex-1 py-3.5 rounded-xl text-base font-semibold transition-colors ${
               seeking === 'na'
                 ? 'bg-yellow-pin text-white'
                 : 'bg-warm-100 text-warm-600'
             }`}
           >
-            N/A
+            Open
           </button>
         </div>
       </div>
@@ -200,7 +218,10 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         <textarea
           value={content}
           onChange={(e) => {
-            if (e.target.value.length <= charLimit) setContent(e.target.value)
+            if (e.target.value.length <= charLimit) {
+              setContent(e.target.value)
+              setPublishError(null)
+            }
           }}
           placeholder="Describe your encounter..."
           rows={4}
@@ -238,6 +259,13 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
           className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>
+
+      {/* Publish error */}
+      {publishError && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          {publishError}
+        </div>
+      )}
 
       {/* Publish */}
       <Button
