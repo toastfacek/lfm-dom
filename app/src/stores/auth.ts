@@ -93,10 +93,21 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           }
         })
 
-        // 2. Get current session. With PKCE, the SDK has already exchanged
-        //    the ?code= parameter during createClient() construction, so
-        //    getSession() returns the exchanged session even on OAuth redirect.
-        const { data: { session } } = await supabase.auth.getSession()
+        // 2. Check if SDK initialization had errors (e.g. PKCE exchange failure).
+        //    supabase.auth.initialize() returns the cached initializePromise —
+        //    if the PKCE code exchange failed, the error is here (getSession
+        //    won't surface it).
+        const { error: initError } = await supabase.auth.initialize()
+        if (initError) {
+          console.error('[LFM Auth] SDK init error:', initError.message)
+        }
+
+        // 3. Get current session.
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+
+        if (sessionError) {
+          console.error('[LFM Auth] getSession error:', sessionError.message)
+        }
 
         if (session) {
           set((state) => {
@@ -105,9 +116,17 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.isAuthSheetOpen = false
           })
           await ensureProfile(session.user.id)
+        } else if (initError) {
+          // PKCE exchange failed — clear the stale ?code= from URL to prevent
+          // the user from getting stuck (the code is single-use anyway)
+          const url = new URL(window.location.href)
+          if (url.searchParams.has('code')) {
+            url.searchParams.delete('code')
+            window.history.replaceState(null, '', url.toString())
+          }
         }
       } catch (error) {
-        console.error('Auth initialization error:', error)
+        console.error('[LFM Auth] initialization error:', error)
       } finally {
         set((state) => { state.isLoading = false })
       }
@@ -168,7 +187,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
           options: {
-            redirectTo: window.location.origin,
+            redirectTo: window.location.origin + '/discover',
           },
         })
 

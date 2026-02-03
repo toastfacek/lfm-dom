@@ -4,6 +4,7 @@ vi.mock('../../lib/supabase', () => ({
   supabase: {
     auth: {
       getSession: vi.fn(),
+      initialize: vi.fn().mockResolvedValue({ error: null }),
       signOut: vi.fn().mockResolvedValue({}),
       signInWithOtp: vi.fn(),
       verifyOtp: vi.fn(),
