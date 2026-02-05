@@ -6,7 +6,7 @@ import { usePostCreationStore } from '../../stores/postCreation'
 import { useAuthStore } from '../../stores/auth'
 import { supabase } from '../../lib/supabase'
 import { embedPost } from '../../lib/embed-post'
-import type { InsertTables } from '../../lib/database.types'
+import type { InsertTables, Tables } from '../../lib/database.types'
 import type { GeocodedPlace } from '../../lib/mapbox-geocoding'
 
 // ---------------------------------------------------------------------------
@@ -51,7 +51,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
-  const canPublish = droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing && !!profile
+  const canPublish = !!user && !!droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
 
   const handleLocationSelect = useCallback((selection: LocationSelection) => {
     setLocationName(selection.name)
@@ -87,12 +87,60 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
     setPublishError(null)
 
     try {
-      // Profile should always be loaded (canPublish gates on !!profile),
-      // but guard defensively in case of a race.
-      if (!profile) {
+      let currentProfile: Tables<'users'> | null = profile
+
+      // Profile should exist before publishing. If it does not, recover inline
+      // so the user is not permanently blocked by initialization races.
+      if (!currentProfile) {
         console.warn('[LFM Publish] profile is null — retrying via store')
-        const ok = await useAuthStore.getState().retryProfile()
-        if (!ok || !useAuthStore.getState().profile) {
+        await useAuthStore.getState().retryProfile()
+        currentProfile = useAuthStore.getState().profile
+      }
+
+      if (!currentProfile) {
+        console.warn('[LFM Publish] retryProfile did not hydrate profile — attempting direct recovery')
+
+        const { data: existingProfile, error: existingError } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', user.id)
+          .maybeSingle()
+          .overrideTypes<Tables<'users'>, { merge: false }>()
+
+        if (existingError) {
+          console.error('[LFM Publish] direct profile fetch failed:', existingError.message, existingError.code)
+        }
+
+        if (existingProfile) {
+          currentProfile = existingProfile
+        } else {
+          const { error: upsertError } = await supabase
+            .from('users')
+            .upsert({ id: user.id, is_anonymous: false }, { onConflict: 'id' })
+
+          if (upsertError) {
+            console.error('[LFM Publish] profile upsert failed:', upsertError.message, upsertError.code)
+          }
+
+          const { data: recoveredProfile, error: recoveredError } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', user.id)
+            .maybeSingle()
+            .overrideTypes<Tables<'users'>, { merge: false }>()
+
+          if (recoveredError) {
+            console.error('[LFM Publish] profile fetch after upsert failed:', recoveredError.message, recoveredError.code)
+          }
+
+          currentProfile = recoveredProfile
+        }
+
+        if (currentProfile) {
+          useAuthStore.setState((state) => {
+            state.profile = currentProfile
+          })
+        } else {
           setPublishError('Your profile could not be loaded. Try signing out and back in.')
           return
         }
@@ -293,7 +341,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         disabled={!canPublish}
         onClick={handlePublish}
       >
-        {isPublishing ? 'Publishing...' : (!profile && !!user) ? 'Loading profile\u2026' : 'Publish'}
+        {isPublishing ? 'Publishing...' : 'Publish'}
       </Button>
     </div>
   )
