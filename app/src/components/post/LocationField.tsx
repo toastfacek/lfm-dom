@@ -116,9 +116,10 @@ export function LocationField({ value, isGeocoding, fullAddress, geocodedPlace, 
 
   return (
     <div ref={containerRef} className="relative">
-      <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
+      <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-1.5">
         Location
       </label>
+      <p className="text-xs text-warm-400 mb-3">Tap the map or search below</p>
 
       {/* Default read-only state */}
       {!isOpen && (

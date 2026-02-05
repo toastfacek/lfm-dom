@@ -191,7 +191,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       {/* Seeking toggle */}
       <div>
         <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
-          Looking for
+          Seeking
         </label>
         <div className="flex gap-3">
           <button
@@ -202,7 +202,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
                 : 'bg-warm-100 text-warm-600'
             }`}
           >
-            A woman
+            Woman
           </button>
           <button
             onClick={() => { setSeeking('male'); setPublishError(null) }}
@@ -212,7 +212,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
                 : 'bg-warm-100 text-warm-600'
             }`}
           >
-            A man
+            Man
           </button>
           <button
             onClick={() => { setSeeking('na'); setPublishError(null) }}
@@ -222,7 +222,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
                 : 'bg-warm-100 text-warm-600'
             }`}
           >
-            Open
+            Any
           </button>
         </div>
       </div>
@@ -251,14 +251,15 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
 
       {/* Verification question */}
       <div>
-        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
-          Verification Question
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-1.5">
+          Security Question
         </label>
+        <p className="text-xs text-warm-400 mb-3">Only people who answer correctly can message you</p>
         <input
           type="text"
           value={verificationQuestion}
           onChange={(e) => setVerificationQuestion(e.target.value)}
-          placeholder="e.g., What was on my hat?"
+          placeholder="What was on my hat?"
           className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>
@@ -266,13 +267,13 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       {/* Verification answer */}
       <div>
         <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
-          Answer
+          Correct Answer
         </label>
         <input
           type="text"
           value={verificationAnswer}
           onChange={(e) => setVerificationAnswer(e.target.value)}
-          placeholder="e.g., Garfield"
+          placeholder="Garfield"
           className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>
