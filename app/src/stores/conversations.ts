@@ -27,6 +27,7 @@ interface ConversationsActions {
   // Supabase actions
   fetchConversations: () => Promise<void>
   sendMessageToSupabase: (conversationId: string, content: string) => Promise<void>
+  hideInboundMessage: (messageId: string) => Promise<void>
   subscribeToMessages: (conversationId: string) => RealtimeChannel | null
   markMessagesAsRead: (conversationId: string) => Promise<void>
 }
@@ -42,6 +43,7 @@ interface DbPostRef {
 }
 
 interface DbLastMessageRef {
+  id: string
   content: string
   created_at: string
   sender_id: string
@@ -65,6 +67,10 @@ interface DbMessage {
   created_at: string | null
 }
 
+interface DbHiddenMessage {
+  message_id: string
+}
+
 function formatMessageTimestamp(createdAt: string): string {
   return new Date(createdAt).toLocaleTimeString([], {
     hour: 'numeric',
@@ -80,14 +86,21 @@ function bumpConversationToTop(conversations: Conversation[], conversationId: st
 }
 
 // Map DB conversation to frontend type
-function mapDbConversation(dbConv: DbConversation, currentUserId: string): Conversation {
+function mapDbConversation(
+  dbConv: DbConversation,
+  currentUserId: string,
+  hiddenMessageIds: Set<string>,
+): Conversation {
   // Resolve the "other" participant — current user could be either side
   const isParticipant1 = dbConv.participant_1 === currentUserId
   const otherUser = isParticipant1 ? dbConv.p2_user : dbConv.p1_user
 
   // last_messages is an array from the join; grab the most recent one
-  const lastMsg = Array.isArray(dbConv.last_messages) && dbConv.last_messages.length > 0
-    ? dbConv.last_messages.reduce((latest: DbLastMessageRef | null, msg: DbLastMessageRef) => {
+  const visibleLastMessages = Array.isArray(dbConv.last_messages)
+    ? dbConv.last_messages.filter((msg) => !hiddenMessageIds.has(msg.id))
+    : []
+  const lastMsg = visibleLastMessages.length > 0
+    ? visibleLastMessages.reduce((latest: DbLastMessageRef | null, msg: DbLastMessageRef) => {
       if (!latest) return msg
       const latestTime = latest.created_at ? new Date(latest.created_at).getTime() : 0
       const msgTime = msg.created_at ? new Date(msg.created_at).getTime() : 0
@@ -194,15 +207,27 @@ export const useConversationsStore = create<
             post:posts(location_name, content, pseudonym),
             p1_user:users!conversations_participant_1_fkey(display_name),
             p2_user:users!conversations_participant_2_fkey(display_name),
-            last_messages:messages(content, created_at, sender_id)
+            last_messages:messages(id, content, created_at, sender_id)
           `)
           .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)
           .order('created_at', { ascending: false })
 
         if (error) throw error
 
+        const { data: hiddenRows, error: hiddenError } = await supabase
+          .from('message_hidden_users')
+          .select('message_id')
+          .eq('user_id', user.id)
+
+        if (hiddenError) {
+          console.error('Fetch hidden messages error:', hiddenError)
+        }
+        const hiddenMessageIds = new Set(
+          ((hiddenRows || []) as DbHiddenMessage[]).map((row) => row.message_id),
+        )
+
         const conversations = ((dbConversations || []) as DbConversation[]).map((conv) =>
-          mapDbConversation(conv, user.id)
+          mapDbConversation(conv, user.id, hiddenMessageIds)
         )
 
         const unreadCounts = new Map<string, number>()
@@ -210,13 +235,14 @@ export const useConversationsStore = create<
           const conversationIds = conversations.map((conv) => conv.id)
           const { data: unreadRows, error: unreadError } = await supabase
             .from('messages')
-            .select('conversation_id')
+            .select('id, conversation_id')
             .in('conversation_id', conversationIds)
             .neq('sender_id', user.id)
             .is('read_at', null)
 
           if (!unreadError && unreadRows) {
-            for (const row of unreadRows as Array<{ conversation_id: string }>) {
+            for (const row of unreadRows as Array<{ id: string; conversation_id: string }>) {
+              if (hiddenMessageIds.has(row.id)) continue
               unreadCounts.set(
                 row.conversation_id,
                 (unreadCounts.get(row.conversation_id) ?? 0) + 1,
@@ -260,6 +286,25 @@ export const useConversationsStore = create<
 
       } catch (error) {
         console.error('Send message error:', error)
+        throw error
+      }
+    },
+
+    hideInboundMessage: async (messageId: string) => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) throw new Error('Not authenticated')
+
+        const { error } = await supabase
+          .from('message_hidden_users')
+          .insert({
+            message_id: messageId,
+            user_id: user.id,
+          })
+
+        if (error && error.code !== '23505') throw error
+      } catch (error) {
+        console.error('Hide inbound message error:', error)
         throw error
       }
     },

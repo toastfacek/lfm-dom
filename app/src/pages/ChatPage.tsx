@@ -18,6 +18,10 @@ interface DbMessageRow {
   created_at: string | null
 }
 
+interface DbHiddenMessageRow {
+  message_id: string
+}
+
 // ---------------------------------------------------------------------------
 // ChatPage -- threaded message view for a single conversation
 //   Desktop: redirects to /discover and opens the drawer to this conversation
@@ -33,11 +37,14 @@ export function ChatPage() {
   
   const [messages, setMessages] = useState<Message[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [hidingMessageIds, setHidingMessageIds] = useState<Set<string>>(new Set())
 
   const conversations = useConversationsStore((s) => s.conversations)
   const replyText = useConversationsStore((s) => s.replyText)
   const setReplyText = useConversationsStore((s) => s.setReplyText)
   const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
+  const hideInboundMessage = useConversationsStore((s) => s.hideInboundMessage)
+  const fetchConversations = useConversationsStore((s) => s.fetchConversations)
   const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
   const receiveMessagePreview = useConversationsStore((s) => s.receiveMessagePreview)
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
@@ -55,13 +62,13 @@ export function ChatPage() {
   const conversation = conversations.find((c) => c.id === id)
 
   // Fetch messages from Supabase
-  /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
   useEffect(() => {
     if (!id || !user) {
       setIsLoading(false)
       return
     }
     const conversationId = id
+    const currentUserId = user.id
 
     async function fetchMessages() {
       setIsLoading(true)
@@ -73,18 +80,28 @@ export function ChatPage() {
         .eq('conversation_id', conversationId)
         .order('created_at', { ascending: true })
 
+      const { data: hiddenData, error: hiddenError } = await supabase
+        .from('message_hidden_users')
+        .select('message_id')
+        .eq('user_id', currentUserId)
+
       if (error) {
         console.error('Fetch messages error:', error)
+      } else if (hiddenError) {
+        console.error('Fetch hidden messages error:', hiddenError)
       } else if (data) {
+        const hiddenMessageIds = new Set(
+          ((hiddenData || []) as DbHiddenMessageRow[]).map((row) => row.message_id),
+        )
         const mappedMessages: Message[] = (data as DbMessageRow[]).map((msg) => ({
           id: msg.id,
           text: msg.content,
-          isFromMe: msg.sender_id === user?.id,
+          isFromMe: msg.sender_id === currentUserId,
           timestamp: new Date(msg.created_at ?? new Date().toISOString()).toLocaleTimeString([], {
             hour: 'numeric',
             minute: '2-digit',
           }),
-        }))
+        })).filter((msg) => !hiddenMessageIds.has(msg.id))
         setMessages(mappedMessages)
       }
       
@@ -96,7 +113,6 @@ export function ChatPage() {
 
     void fetchMessages()
   }, [id, user, markMessagesAsRead])
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
@@ -202,6 +218,26 @@ export function ChatPage() {
     }
   }, [id, replyText, sendMessageToSupabase, setReplyText])
 
+  const handleHideMessage = useCallback(async (message: Message) => {
+    if (!id || message.isFromMe) return
+    const messageId = message.id
+
+    setHidingMessageIds((prev) => new Set(prev).add(messageId))
+    try {
+      await hideInboundMessage(messageId)
+      setMessages((prev) => prev.filter((msg) => msg.id !== messageId))
+      await fetchConversations()
+    } catch (error) {
+      console.error('Hide message error:', error)
+    } finally {
+      setHidingMessageIds((prev) => {
+        const next = new Set(prev)
+        next.delete(messageId)
+        return next
+      })
+    }
+  }, [id, hideInboundMessage, fetchConversations])
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -267,6 +303,16 @@ export function ChatPage() {
                 >
                   {msg.timestamp}
                 </p>
+                {!msg.isFromMe && (
+                  <button
+                    type="button"
+                    onClick={() => void handleHideMessage(msg)}
+                    disabled={hidingMessageIds.has(msg.id)}
+                    className="text-[11px] text-warm-400 hover:text-warm-600 mt-0.5 disabled:opacity-60"
+                  >
+                    {hidingMessageIds.has(msg.id) ? 'Hiding...' : 'Hide'}
+                  </button>
+                )}
               </div>
             </motion.div>
           ))}

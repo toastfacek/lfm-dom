@@ -214,6 +214,24 @@ export interface Database {
         }
         Relationships: []
       }
+      message_hidden_users: {
+        Row: {
+          message_id: string
+          user_id: string
+          hidden_at: string
+        }
+        Insert: {
+          message_id: string
+          user_id: string
+          hidden_at?: string
+        }
+        Update: {
+          message_id?: string
+          user_id?: string
+          hidden_at?: string
+        }
+        Relationships: []
+      }
       contact_channels: {
         Row: {
           id: string

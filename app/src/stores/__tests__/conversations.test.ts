@@ -26,6 +26,12 @@ function makeAuthUser(id: string): User {
   return { id } as User
 }
 
+function createHiddenTableStub(hiddenRows: Array<{ message_id: string }> = []) {
+  const eq = vi.fn().mockResolvedValue({ data: hiddenRows, error: null })
+  const select = vi.fn().mockReturnValue({ eq })
+  return { select, eq }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   // Reset store state
@@ -68,6 +74,7 @@ describe('fetchConversations', () => {
     const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
     const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
     const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+    const hiddenStub = createHiddenTableStub()
 
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
@@ -80,6 +87,7 @@ describe('fetchConversations', () => {
     mockSupabase.from.mockImplementation((table) => {
       if (table === 'conversations') return { select: mockSelect }
       if (table === 'messages') return { select: mockUnreadSelect }
+      if (table === 'message_hidden_users') return { select: hiddenStub.select }
       return {}
     })
 
@@ -122,6 +130,7 @@ describe('fetchConversations', () => {
     const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
     const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
     const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+    const hiddenStub = createHiddenTableStub()
 
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
@@ -134,6 +143,7 @@ describe('fetchConversations', () => {
     mockSupabase.from.mockImplementation((table) => {
       if (table === 'conversations') return { select: mockSelect }
       if (table === 'messages') return { select: mockUnreadSelect }
+      if (table === 'message_hidden_users') return { select: hiddenStub.select }
       return {}
     })
 
@@ -167,6 +177,7 @@ describe('fetchConversations', () => {
     const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
     const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
     const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+    const hiddenStub = createHiddenTableStub()
 
     const mockSelect = vi.fn().mockReturnValue({
       or: vi.fn().mockReturnValue({
@@ -179,6 +190,7 @@ describe('fetchConversations', () => {
     mockSupabase.from.mockImplementation((table) => {
       if (table === 'conversations') return { select: mockSelect }
       if (table === 'messages') return { select: mockUnreadSelect }
+      if (table === 'message_hidden_users') return { select: hiddenStub.select }
       return {}
     })
 
@@ -222,6 +234,67 @@ describe('fetchConversations', () => {
     const state = useConversationsStore.getState()
     expect(state.error).toBe('Failed to load conversations')
     expect(state.isLoading).toBe(false)
+  })
+
+  it('excludes hidden messages from previews and unread counts', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const dbConversation = {
+      id: 'conv-1',
+      participant_1: userId,
+      participant_2: 'user-2',
+      created_at: '2025-01-15T10:00:00Z',
+      p1_user: { display_name: 'Me' },
+      p2_user: { display_name: 'Alice' },
+      post: {
+        location_name: 'Central Park',
+        content: 'Saw you reading',
+        author: { display_name: 'Me' },
+      },
+      last_messages: [
+        { id: 'm1', content: 'older visible', created_at: '2025-01-15T10:00:00Z', sender_id: 'user-2' },
+        { id: 'm2', content: 'latest hidden', created_at: '2025-01-15T11:00:00Z', sender_id: 'user-2' },
+      ],
+    }
+
+    const mockUnreadIs = vi.fn().mockResolvedValue({
+      data: [
+        { id: 'm2', conversation_id: 'conv-1' },
+        { id: 'm3', conversation_id: 'conv-1' },
+      ],
+      error: null,
+    })
+    const mockUnreadNeq = vi.fn().mockReturnValue({ is: mockUnreadIs })
+    const mockUnreadIn = vi.fn().mockReturnValue({ neq: mockUnreadNeq })
+    const mockUnreadSelect = vi.fn().mockReturnValue({ in: mockUnreadIn })
+
+    const hiddenStub = createHiddenTableStub([{ message_id: 'm2' }])
+
+    const mockSelect = vi.fn().mockReturnValue({
+      or: vi.fn().mockReturnValue({
+        order: vi.fn().mockResolvedValue({
+          data: [dbConversation],
+          error: null,
+        }),
+      }),
+    })
+
+    mockSupabase.from.mockImplementation((table) => {
+      if (table === 'conversations') return { select: mockSelect }
+      if (table === 'messages') return { select: mockUnreadSelect }
+      if (table === 'message_hidden_users') return { select: hiddenStub.select }
+      return {}
+    })
+
+    await useConversationsStore.getState().fetchConversations()
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations).toHaveLength(1)
+    expect(state.conversations[0].lastMessage).toBe('older visible')
+    expect(state.conversations[0].unreadCount).toBe(1)
   })
 })
 
@@ -286,6 +359,39 @@ describe('markMessagesAsRead', () => {
     await useConversationsStore.getState().markMessagesAsRead('conv-1')
 
     expect(mockSupabase.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('hideInboundMessage', () => {
+  it('inserts a hidden-message row for the authenticated user', async () => {
+    const userId = 'user-1'
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: { id: userId } },
+    })
+
+    const mockInsert = vi.fn().mockResolvedValue({ error: null })
+    mockSupabase.from.mockImplementation((table) => {
+      if (table === 'message_hidden_users') return { insert: mockInsert }
+      return {}
+    })
+
+    await useConversationsStore.getState().hideInboundMessage('msg-1')
+
+    expect(mockSupabase.from).toHaveBeenCalledWith('message_hidden_users')
+    expect(mockInsert).toHaveBeenCalledWith({
+      message_id: 'msg-1',
+      user_id: userId,
+    })
+  })
+
+  it('throws when user is not authenticated', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({
+      data: { user: null },
+    })
+
+    await expect(
+      useConversationsStore.getState().hideInboundMessage('msg-1'),
+    ).rejects.toThrow('Not authenticated')
   })
 })
 

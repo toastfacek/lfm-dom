@@ -17,6 +17,10 @@ interface DbMessageRow {
   created_at: string | null
 }
 
+interface DbHiddenMessageRow {
+  message_id: string
+}
+
 // ---------------------------------------------------------------------------
 // MessagesDrawer — right-side drawer overlay for desktop
 //   Single column: conversation list → chat view (internal navigation)
@@ -226,17 +230,20 @@ function ChatPanel({
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
   
   const [messages, setMessages] = useState<Message[]>(conversation.messages)
+  const [hidingMessageIds, setHidingMessageIds] = useState<Set<string>>(new Set())
   const user = useAuthStore((s) => s.user)
   const receiveMessagePreview = useConversationsStore((s) => s.receiveMessagePreview)
   const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
+  const hideInboundMessage = useConversationsStore((s) => s.hideInboundMessage)
+  const fetchConversations = useConversationsStore((s) => s.fetchConversations)
 
   // Fetch messages from Supabase
-  /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
   useEffect(() => {
     if (!conversation.id || !user) {
       setMessages([])
       return
     }
+    const currentUserId = user.id
 
     async function fetchMessages() {
       const { data, error } = await supabase
@@ -245,18 +252,28 @@ function ChatPanel({
         .eq('conversation_id', conversation.id)
         .order('created_at', { ascending: true })
 
+      const { data: hiddenData, error: hiddenError } = await supabase
+        .from('message_hidden_users')
+        .select('message_id')
+        .eq('user_id', currentUserId)
+
       if (error) {
         console.error('Fetch messages error:', error)
+      } else if (hiddenError) {
+        console.error('Fetch hidden messages error:', hiddenError)
       } else if (data) {
+        const hiddenMessageIds = new Set(
+          ((hiddenData || []) as DbHiddenMessageRow[]).map((row) => row.message_id),
+        )
         const mappedMessages: Message[] = (data as DbMessageRow[]).map((msg) => ({
           id: msg.id,
           text: msg.content,
-          isFromMe: msg.sender_id === user?.id,
+          isFromMe: msg.sender_id === currentUserId,
           timestamp: new Date(msg.created_at ?? new Date().toISOString()).toLocaleTimeString([], {
             hour: 'numeric',
             minute: '2-digit',
           }),
-        }))
+        })).filter((msg) => !hiddenMessageIds.has(msg.id))
         setMessages(mappedMessages)
       }
 
@@ -265,7 +282,6 @@ function ChatPanel({
 
     fetchMessages()
   }, [conversation.id, user, markMessagesAsRead])
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
@@ -354,6 +370,25 @@ function ChatPanel({
     inputRef.current?.focus()
   }, [replyText, onSend, onReplyTextChange])
 
+  const handleHideMessage = useCallback(async (message: Message) => {
+    if (message.isFromMe) return
+    const messageId = message.id
+    setHidingMessageIds((prev) => new Set(prev).add(messageId))
+    try {
+      await hideInboundMessage(messageId)
+      setMessages((prev) => prev.filter((msg) => msg.id !== messageId))
+      await fetchConversations()
+    } catch (error) {
+      console.error('Hide message error:', error)
+    } finally {
+      setHidingMessageIds((prev) => {
+        const next = new Set(prev)
+        next.delete(messageId)
+        return next
+      })
+    }
+  }, [hideInboundMessage, fetchConversations])
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -425,6 +460,16 @@ function ChatPanel({
                 >
                   {msg.timestamp}
                 </p>
+                {!msg.isFromMe && (
+                  <button
+                    type="button"
+                    onClick={() => void handleHideMessage(msg)}
+                    disabled={hidingMessageIds.has(msg.id)}
+                    className="text-[10px] text-warm-400 hover:text-warm-600 mt-0.5 disabled:opacity-60"
+                  >
+                    {hidingMessageIds.has(msg.id) ? 'Hiding...' : 'Hide'}
+                  </button>
+                )}
               </div>
             </motion.div>
           ))}
