@@ -56,7 +56,7 @@ describe('fetchConversations', () => {
       post: {
         location_name: 'Central Park',
         content: 'Saw you reading',
-        author: { display_name: 'Me' },
+        pseudonym: 'Reader in Green',
       },
       last_messages: [
         { content: 'Hello', created_at: '2025-01-15T10:00:00Z', sender_id: userId },
@@ -89,6 +89,7 @@ describe('fetchConversations', () => {
     expect(state.conversations).toHaveLength(1)
     expect(state.conversations[0].otherPerson).toBe('Alice')
     expect(state.conversations[0].location).toBe('Central Park')
+    expect(state.conversations[0].originalPost.author).toBe('Reader in Green')
     // Last message is the last element of the array
     expect(state.conversations[0].lastMessage).toBe('Hi back')
     expect(state.conversations[0].isFromMe).toBe(false)
@@ -110,7 +111,7 @@ describe('fetchConversations', () => {
       post: {
         location_name: 'Union Square',
         content: 'Coffee shop encounter',
-        author: { display_name: 'Bob' },
+        pseudonym: 'Blue Beanie',
       },
       last_messages: [
         { content: 'Hey there', created_at: '2025-01-15T10:00:00Z', sender_id: 'user-1' },
@@ -142,6 +143,7 @@ describe('fetchConversations', () => {
     expect(state.conversations).toHaveLength(1)
     // When current user is participant_2, other person is p1_user
     expect(state.conversations[0].otherPerson).toBe('Bob')
+    expect(state.conversations[0].originalPost.author).toBe('Blue Beanie')
   })
 
   it('handles missing user data gracefully', async () => {

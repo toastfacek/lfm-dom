@@ -29,6 +29,8 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const droppedPin = usePostCreationStore((s) => s.droppedPin)
   const content = usePostCreationStore((s) => s.content)
   const setContent = usePostCreationStore((s) => s.setContent)
+  const pseudonym = usePostCreationStore((s) => s.pseudonym)
+  const setPseudonym = usePostCreationStore((s) => s.setPseudonym)
   const seeking = usePostCreationStore((s) => s.seeking)
   const setSeeking = usePostCreationStore((s) => s.setSeeking)
   const locationName = usePostCreationStore((s) => s.locationName)
@@ -50,6 +52,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
+  const pseudonymCharLimit = 80
   const effectiveLocationName = (
     locationName.trim()
     || geocodedPlace?.name?.trim()
@@ -157,9 +160,13 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       }
 
       // Build the insert payload
+      const trimmedContent = content.trim()
+      const trimmedPseudonym = pseudonym.trim()
+
       const payload: InsertTables<'posts'> = {
         author_id: user.id,
-        content: content.trim(),
+        content: trimmedContent,
+        pseudonym: trimmedPseudonym || null,
         seeking,
         location_name: effectiveLocationName,
         location_point: `POINT(${droppedPin.lng} ${droppedPin.lat})`,
@@ -186,7 +193,10 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
 
       // Fire-and-forget: generate embedding for search
       if (newPost?.id) {
-        embedPost(newPost.id, content.trim())
+        const embeddingText = trimmedPseudonym
+          ? `${trimmedPseudonym}\n\n${trimmedContent}`
+          : trimmedContent
+        embedPost(newPost.id, embeddingText)
       }
 
       resetForm()
@@ -210,7 +220,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
     } finally {
       setIsPublishing(false)
     }
-  }, [canPublish, user, profile, droppedPin, content, seeking, effectiveLocationName, postType, transitMeta, verificationQuestion, resetForm, navigate, openAuthSheet])
+  }, [canPublish, user, profile, droppedPin, content, pseudonym, seeking, effectiveLocationName, postType, transitMeta, verificationQuestion, resetForm, navigate, openAuthSheet])
 
   return (
     <div className="space-y-6">
@@ -282,6 +292,31 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
             Any
           </button>
         </div>
+      </div>
+
+      {/* Pseudonym */}
+      <div>
+        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-1.5">
+          Your Pseudonym (Optional)
+        </label>
+        <p className="text-xs text-warm-400 mb-3">
+          Add a nickname or descriptor, not your real name.
+        </p>
+        <input
+          type="text"
+          value={pseudonym}
+          onChange={(e) => {
+            if (e.target.value.length <= pseudonymCharLimit) {
+              setPseudonym(e.target.value)
+              setPublishError(null)
+            }
+          }}
+          placeholder="The guy in the red shirt"
+          className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
+        />
+        <p className="text-right text-xs text-warm-400 mt-1">
+          {pseudonym.length}/{pseudonymCharLimit}
+        </p>
       </div>
 
       {/* Content */}

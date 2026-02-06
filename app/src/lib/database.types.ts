@@ -55,6 +55,7 @@ export interface Database {
           created_at: string
           expires_at: string | null
           content: string
+          pseudonym: string | null
           header: string | null
           seeking: 'male' | 'female' | 'na'
           location_name: string | null
@@ -79,6 +80,7 @@ export interface Database {
           created_at?: string
           expires_at?: string | null
           content: string
+          pseudonym?: string | null
           header?: string | null
           seeking: 'male' | 'female' | 'na'
           location_name?: string | null
@@ -102,6 +104,7 @@ export interface Database {
           created_at?: string
           expires_at?: string | null
           content?: string
+          pseudonym?: string | null
           header?: string | null
           seeking?: 'male' | 'female' | 'na'
           location_name?: string | null

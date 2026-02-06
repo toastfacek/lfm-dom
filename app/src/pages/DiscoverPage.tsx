@@ -133,7 +133,7 @@ export function DiscoverPage() {
             const loc = parseLocationPoint(p.location_point)
             return {
             id: p.id,
-            author: 'Anonymous', // Will be populated from user profile
+            author: p.pseudonym?.trim() || 'Anonymous',
             seeking: p.seeking,
             location: p.location_name || 'Unknown location',
             lat: loc?.lat ?? 0,
@@ -181,7 +181,7 @@ export function DiscoverPage() {
           const loc = parseLocationPoint(newPost.location_point)
           setLivePosts((prev) => [{
             id: newPost.id,
-            author: 'Anonymous',
+            author: newPost.pseudonym?.trim() || 'Anonymous',
             seeking: newPost.seeking,
             location: newPost.location_name || 'Unknown location',
             lat: loc?.lat ?? 0,

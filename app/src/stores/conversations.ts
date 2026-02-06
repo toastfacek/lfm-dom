@@ -38,7 +38,7 @@ interface DbUserRef {
 interface DbPostRef {
   location_name: string | null
   content: string | null
-  author: DbUserRef | null
+  pseudonym: string | null
 }
 
 interface DbLastMessageRef {
@@ -106,7 +106,7 @@ function mapDbConversation(dbConv: DbConversation, currentUserId: string): Conve
       : new Date(dbConv.created_at).toLocaleDateString(),
     unreadCount: 0,
     originalPost: {
-      author: dbConv.post?.author?.display_name || 'Unknown',
+      author: dbConv.post?.pseudonym?.trim() || 'Anonymous',
       content: dbConv.post?.content || '',
     },
     messages: [], // Loaded separately
@@ -191,7 +191,7 @@ export const useConversationsStore = create<
           .from('conversations')
           .select(`
             *,
-            post:posts(location_name, content, author:users(display_name)),
+            post:posts(location_name, content, pseudonym),
             p1_user:users!conversations_participant_1_fkey(display_name),
             p2_user:users!conversations_participant_2_fkey(display_name),
             last_messages:messages(content, created_at, sender_id)
