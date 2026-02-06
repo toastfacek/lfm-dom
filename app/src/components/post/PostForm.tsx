@@ -44,12 +44,20 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   // Auth
   const user = useAuthStore((s) => s.user)
   const profile = useAuthStore((s) => s.profile)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
 
   // Publish error state
   const [publishError, setPublishError] = useState<string | null>(null)
 
   const charLimit = 500
-  const canPublish = !!user && !!droppedPin && content.trim().length > 0 && locationName.trim().length > 0 && !isPublishing
+  const effectiveLocationName = (
+    locationName.trim()
+    || geocodedPlace?.name?.trim()
+    || geocodedAddress?.trim()
+    || (droppedPin ? `${droppedPin.lat.toFixed(5)}, ${droppedPin.lng.toFixed(5)}` : '')
+  )
+  const hasPublishFields = !!droppedPin && content.trim().length > 0 && effectiveLocationName.length > 0
+  const canPublish = hasPublishFields && !isPublishing
 
   const handleLocationSelect = useCallback((selection: LocationSelection) => {
     setLocationName(selection.name)
@@ -72,7 +80,11 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   }, [setLocationName, setPostType, setTransitMeta, onLocationChange])
 
   const handlePublish = useCallback(async () => {
-    if (!canPublish || !user || !droppedPin) return
+    if (!canPublish || !droppedPin) return
+    if (!user) {
+      openAuthSheet({ type: 'createPost' })
+      return
+    }
 
     console.log('[LFM Publish] start', {
       hasProfile: !!profile,
@@ -149,7 +161,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         author_id: user.id,
         content: content.trim(),
         seeking,
-        location_name: locationName.trim(),
+        location_name: effectiveLocationName,
         location_point: `POINT(${droppedPin.lng} ${droppedPin.lat})`,
         post_type: postType,
         verification_question: verificationQuestion.trim() || null,
@@ -198,7 +210,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
     } finally {
       setIsPublishing(false)
     }
-  }, [canPublish, user, profile, droppedPin, content, seeking, locationName, postType, transitMeta, verificationQuestion, resetForm, navigate])
+  }, [canPublish, user, profile, droppedPin, content, seeking, effectiveLocationName, postType, transitMeta, verificationQuestion, resetForm, navigate, openAuthSheet])
 
   return (
     <div className="space-y-6">
@@ -315,6 +327,12 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       {publishError && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           {publishError}
+        </div>
+      )}
+
+      {hasPublishFields && !user && (
+        <div className="rounded-xl bg-warm-50 border border-warm-200 px-4 py-3 text-sm text-warm-700">
+          Sign in to publish your post.
         </div>
       )}
 
