@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -11,11 +11,13 @@ import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { MapPostCard } from '../components/discover/MapPostCard'
 import { FilterDropdown } from '../components/discover/FilterDropdown'
+import { FeedToggleButton } from '../components/discover/FeedToggleButton'
+import { PostRail } from '../components/discover/PostRail'
 import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../lib/database.types'
-import type { Post } from '../lib/types'
+import type { Post, ShareResult } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
 // ---------------------------------------------------------------------------
@@ -96,6 +98,7 @@ function parseLocationPoint(point: unknown): { lat: number; lng: number } | null
 // ---------------------------------------------------------------------------
 export function DiscoverPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const markersRef = useRef<mapboxgl.Marker[]>([])
@@ -214,7 +217,11 @@ export function DiscoverPage() {
   // Map store
   const selectedDate = useMapStore((s) => s.selectedDate)
   const genderFilter = useMapStore((s) => s.genderFilter)
+  const showFeedPanel = useMapStore((s) => s.showFeedPanel)
+  const toggleFeedPanel = useMapStore((s) => s.toggleFeedPanel)
+  const setShowFeedPanel = useMapStore((s) => s.setShowFeedPanel)
   const selectedPost = useMapStore((s) => s.selectedPost)
+  const selectedPostId = selectedPost?.id ?? null
   const setSelectedPost = useMapStore((s) => s.setSelectedPost)
   const activePostIndex = useMapStore((s) => s.activePostIndex)
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
@@ -269,6 +276,69 @@ export function DiscoverPage() {
       return a.lat - b.lat
     })
   }, [filteredPosts])
+
+  const focusPostOnMap = useCallback((post: Post, mode: 'fly' | 'ease' = 'ease') => {
+    const map = mapRef.current
+    if (!map) return
+
+    const move = () => {
+      const options = {
+        center: [post.lng, post.lat] as [number, number],
+        zoom: 15,
+        duration: mode === 'fly' ? 800 : 400,
+        ...(!isDesktopRef.current && { offset: [0, -140] as [number, number] }),
+      }
+
+      if (mode === 'fly') {
+        map.flyTo(options)
+      } else {
+        map.easeTo(options)
+      }
+    }
+
+    if (map.loaded()) {
+      move()
+    } else {
+      map.once('load', move)
+    }
+  }, [])
+
+  // Keep selected post in the URL so links can deep-link to a specific card.
+  useEffect(() => {
+    const currentPostId = searchParams.get('post')
+    if (selectedPostId === currentPostId || (!selectedPostId && !currentPostId)) return
+
+    const nextParams = new URLSearchParams(searchParams)
+    if (selectedPostId) {
+      nextParams.set('post', selectedPostId)
+    } else {
+      nextParams.delete('post')
+    }
+    setSearchParams(nextParams, { replace: true })
+  }, [selectedPostId, searchParams, setSearchParams])
+
+  // Hydrate selection from shared links like /discover?post=<uuid>.
+  useEffect(() => {
+    const urlPostId = searchParams.get('post')
+    if (!urlPostId) return
+
+    const postFromUrl = livePosts.find((p) => p.id === urlPostId)
+    if (!postFromUrl) {
+      if (!isLoadingPosts) {
+        const nextParams = new URLSearchParams(searchParams)
+        nextParams.delete('post')
+        setSearchParams(nextParams, { replace: true })
+      }
+      return
+    }
+
+    const currentSelectedId = useMapStore.getState().selectedPost?.id
+    if (currentSelectedId === postFromUrl.id) return
+
+    setSelectedPost(postFromUrl)
+    setActivePostIndex(null)
+    focusPostOnMap(postFromUrl)
+  }, [livePosts, isLoadingPosts, searchParams, setSearchParams, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   // ----- initialize map -----
   useEffect(() => {
@@ -328,12 +398,7 @@ export function DiscoverPage() {
         setSelectedPost(post)
         const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
         setActivePostIndex(idx >= 0 ? idx : null)
-        map.flyTo({
-          center: [post.lng, post.lat],
-          zoom: 15,
-          duration: 800,
-          ...(!isDesktopRef.current && { offset: [0, -140] }),
-        })
+        focusPostOnMap(post, 'fly')
       }
 
       el.addEventListener('click', (e) => {
@@ -368,7 +433,7 @@ export function DiscoverPage() {
 
       markersRef.current.push(marker)
     })
-  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex])
+  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   useEffect(() => {
     // Wait for map to be loaded before adding markers
@@ -430,13 +495,8 @@ export function DiscoverPage() {
     const post = geoSortedPosts[newIndex]
     setSelectedPost(post)
     setActivePostIndex(newIndex)
-    mapRef.current?.easeTo({
-      center: [post.lng, post.lat],
-      zoom: 15,
-      duration: 400,
-      ...(!isDesktopRef.current && { offset: [0, -140] }),
-    })
-  }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex])
+    focusPostOnMap(post)
+  }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   const handleNextPost = useCallback(() => {
     if (geoSortedPosts.length === 0) return
@@ -445,18 +505,66 @@ export function DiscoverPage() {
     const post = geoSortedPosts[newIndex]
     setSelectedPost(post)
     setActivePostIndex(newIndex)
-    mapRef.current?.easeTo({
-      center: [post.lng, post.lat],
-      zoom: 15,
-      duration: 400,
-      ...(!isDesktopRef.current && { offset: [0, -140] }),
-    })
-  }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex])
+    focusPostOnMap(post)
+  }, [activePostIndex, geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   const handleCloseCard = useCallback(() => {
     setSelectedPost(null)
     setActivePostIndex(null)
   }, [setSelectedPost, setActivePostIndex])
+
+  const handleSelectPostFromRail = useCallback((post: Post) => {
+    setSelectedPost(post)
+    const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
+    setActivePostIndex(idx >= 0 ? idx : null)
+    focusPostOnMap(post)
+  }, [geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
+
+  const handleFocusPostFromRail = useCallback((post: Post) => {
+    setSelectedPost(post)
+    const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
+    setActivePostIndex(idx >= 0 ? idx : null)
+    focusPostOnMap(post)
+  }, [geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
+
+  const handleSharePost = useCallback(async (post: Post): Promise<ShareResult> => {
+    const shareUrl = new URL('/discover', window.location.origin)
+    shareUrl.searchParams.set('post', post.id)
+
+    const shareData: ShareData = {
+      title: `LookForMe: ${post.location}`,
+      text: post.content,
+      url: shareUrl.toString(),
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share(shareData)
+        return 'shared'
+      } catch (error) {
+        // User canceled the native sheet - do not show failure UI.
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return 'shared'
+        }
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl.toString())
+        return 'copied'
+      } catch {
+        // Fall through to manual copy prompt.
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+      window.prompt('Copy this link to share:', shareUrl.toString())
+      return 'copied'
+    }
+
+    return 'failed'
+  }, [])
 
   // ----- desktop: keyboard navigation -----
   useEffect(() => {
@@ -593,7 +701,7 @@ export function DiscoverPage() {
 
         {/* Card popover at bottom-center — desktop: popover; mobile: swipeable card */}
         <AnimatePresence>
-          {selectedPost && (
+          {selectedPost && !showFeedPanel && (
             <MapPostCard
               post={selectedPost}
               currentIndex={currentIndex}
@@ -601,14 +709,35 @@ export function DiscoverPage() {
               onPrev={handlePrevPost}
               onNext={handleNextPost}
               onClose={handleCloseCard}
+              onShare={handleSharePost}
               onWasThisYou={handleWasThisYou}
               swipeable={!isDesktop}
             />
           )}
         </AnimatePresence>
 
+        {/* Feed toggle + feed rail */}
+        <div className="z-20" onClick={(e) => e.stopPropagation()}>
+          <FeedToggleButton
+            postCount={filteredPosts.length}
+            isOpen={showFeedPanel}
+            onToggle={toggleFeedPanel}
+          />
+          <PostRail
+            posts={filteredPosts}
+            selectedPost={selectedPost}
+            onSelectPost={handleSelectPostFromRail}
+            onFocusPost={handleFocusPostFromRail}
+            onSharePost={handleSharePost}
+            onWasThisYou={handleWasThisYou}
+            showOnMobile={showFeedPanel}
+            onClose={() => setShowFeedPanel(false)}
+            searchQuery={isSearchActive ? searchQuery : undefined}
+          />
+        </div>
+
         {/* Empty state */}
-        {!isLoadingPosts && filteredPosts.length === 0 && (
+        {!isLoadingPosts && filteredPosts.length === 0 && !showFeedPanel && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-xl px-6 py-4 shadow-warm border border-warm-200">
             <p className="text-warm-500 text-sm">
               {isSearchActive

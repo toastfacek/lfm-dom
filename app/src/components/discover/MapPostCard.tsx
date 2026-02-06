@@ -1,7 +1,7 @@
-import { useRef, useCallback } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '../ui/Button'
-import type { Post } from '../../lib/types'
+import type { Post, ShareResult } from '../../lib/types'
 
 const SWIPE_THRESHOLD = 50
 const SWIPE_VELOCITY = 0.3
@@ -13,6 +13,7 @@ interface MapPostCardProps {
   onPrev: () => void
   onNext: () => void
   onClose: () => void
+  onShare: (post: Post) => Promise<ShareResult>
   onWasThisYou: () => void
   /** Enable swipe left/right to navigate between posts (mobile) */
   swipeable?: boolean
@@ -27,10 +28,13 @@ export function MapPostCard({
   onPrev,
   onNext,
   onClose,
+  onShare,
   onWasThisYou,
   swipeable = false,
 }: MapPostCardProps) {
   const touchStart = useRef<{ x: number; t: number } | null>(null)
+  const resetShareLabelTimerRef = useRef<number | null>(null)
+  const [shareState, setShareState] = useState<{ postId: string; label: string } | null>(null)
 
   const handleTouchStart = useCallback(
     (e: React.TouchEvent) => {
@@ -57,6 +61,39 @@ export function MapPostCard({
     },
     [swipeable, onPrev, onNext],
   )
+
+  const setShareLabelTemporarily = useCallback((postId: string, label: string) => {
+    setShareState({ postId, label })
+    if (resetShareLabelTimerRef.current) {
+      window.clearTimeout(resetShareLabelTimerRef.current)
+    }
+    resetShareLabelTimerRef.current = window.setTimeout(() => {
+      setShareState(null)
+      resetShareLabelTimerRef.current = null
+    }, 2000)
+  }, [])
+
+  const handleShare = useCallback(async () => {
+    const result = await onShare(post)
+    if (result === 'copied') {
+      setShareLabelTemporarily(post.id, 'Link copied')
+      return
+    }
+    if (result === 'failed') {
+      setShareLabelTemporarily(post.id, 'Share unavailable')
+      return
+    }
+    setShareState(null)
+  }, [onShare, post, setShareLabelTemporarily])
+
+  useEffect(() => {
+    return () => {
+      if (resetShareLabelTimerRef.current) {
+        window.clearTimeout(resetShareLabelTimerRef.current)
+      }
+    }
+  }, [])
+
   const seekingLabel =
     post.seeking === 'female' ? 'a woman' : post.seeking === 'male' ? 'a man' : 'N/A'
   const tagColor =
@@ -65,6 +102,7 @@ export function MapPostCard({
       : post.seeking === 'male'
         ? 'bg-blue-pin/20 text-blue-600'
         : 'bg-yellow-pin/20 text-yellow-dark'
+  const shareLabel = shareState?.postId === post.id ? shareState.label : 'Share'
 
   return (
     <motion.div
@@ -126,10 +164,20 @@ export function MapPostCard({
             </p>
 
             {/* Meta */}
-            <div className="flex items-center gap-2 text-xs text-warm-400 mt-3">
-              <span>{post.date}</span>
-              <span>&middot;</span>
-              <span>Posted by {post.author}</span>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-warm-400">
+                <span>{post.date}</span>
+                <span>&middot;</span>
+                <span>Posted by {post.author}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleShare}
+                className="px-3 py-1.5 rounded-lg border border-warm-200 text-xs font-medium text-warm-600 hover:text-teal hover:border-teal/50 hover:bg-warm-50 transition-colors"
+                aria-label="Share post"
+              >
+                {shareLabel}
+              </button>
             </div>
 
             {/* Was This You? */}

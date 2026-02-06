@@ -2,13 +2,14 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FeedPostCard } from '../ui/FeedPostCard'
 import { Button } from '../ui/Button'
-import type { Post } from '../../lib/types'
+import type { Post, ShareResult } from '../../lib/types'
 
 interface PostRailProps {
   posts: Post[]
   selectedPost: Post | null
   onSelectPost: (post: Post) => void
   onFocusPost: (post: Post) => void
+  onSharePost?: (post: Post) => Promise<ShareResult>
   onWasThisYou: () => void
   /** Controls mobile overlay visibility. */
   showOnMobile: boolean
@@ -22,6 +23,7 @@ export function PostRail({
   selectedPost,
   onSelectPost,
   onFocusPost,
+  onSharePost,
   onWasThisYou,
   showOnMobile,
   onClose,
@@ -181,6 +183,7 @@ export function PostRail({
               post={post}
               isSelected={selectedPost?.id === post.id}
               onSelect={onSelectPost}
+              onShare={onSharePost}
             />
           ))}
 

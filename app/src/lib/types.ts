@@ -3,6 +3,7 @@ export type GenderFilter = 'all' | 'male' | 'female' | 'na'
 export type DateFilter = 'all' | '24h' | '3d' | '7d'
 export type PostType = 'location' | 'transit'
 export type TransitMode = 'subway' | 'bus' | 'rail' | 'plane'
+export type ShareResult = 'shared' | 'copied' | 'failed'
 
 export type SubwayColor =
   | 'red' | 'lightgreen' | 'blue' | 'orange' | 'green'
