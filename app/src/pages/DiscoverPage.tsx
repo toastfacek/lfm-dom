@@ -11,8 +11,6 @@ import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { MapPostCard } from '../components/discover/MapPostCard'
 import { FilterDropdown } from '../components/discover/FilterDropdown'
-import { FeedToggleButton } from '../components/discover/FeedToggleButton'
-import { PostRail } from '../components/discover/PostRail'
 import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
 import { supabase } from '../lib/supabase'
@@ -217,11 +215,9 @@ export function DiscoverPage() {
   // Map store
   const selectedDate = useMapStore((s) => s.selectedDate)
   const genderFilter = useMapStore((s) => s.genderFilter)
-  const showFeedPanel = useMapStore((s) => s.showFeedPanel)
-  const toggleFeedPanel = useMapStore((s) => s.toggleFeedPanel)
-  const setShowFeedPanel = useMapStore((s) => s.setShowFeedPanel)
   const selectedPost = useMapStore((s) => s.selectedPost)
   const selectedPostId = selectedPost?.id ?? null
+  const urlPostId = searchParams.get('post')
   const setSelectedPost = useMapStore((s) => s.setSelectedPost)
   const activePostIndex = useMapStore((s) => s.activePostIndex)
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
@@ -305,8 +301,7 @@ export function DiscoverPage() {
 
   // Keep selected post in the URL so links can deep-link to a specific card.
   useEffect(() => {
-    const currentPostId = searchParams.get('post')
-    if (selectedPostId === currentPostId || (!selectedPostId && !currentPostId)) return
+    if (selectedPostId === urlPostId || (!selectedPostId && !urlPostId)) return
 
     const nextParams = new URLSearchParams(searchParams)
     if (selectedPostId) {
@@ -315,11 +310,10 @@ export function DiscoverPage() {
       nextParams.delete('post')
     }
     setSearchParams(nextParams, { replace: true })
-  }, [selectedPostId, searchParams, setSearchParams])
+  }, [selectedPostId, urlPostId, searchParams, setSearchParams])
 
   // Hydrate selection from shared links like /discover?post=<uuid>.
   useEffect(() => {
-    const urlPostId = searchParams.get('post')
     if (!urlPostId) return
 
     const postFromUrl = livePosts.find((p) => p.id === urlPostId)
@@ -338,7 +332,7 @@ export function DiscoverPage() {
     setSelectedPost(postFromUrl)
     setActivePostIndex(null)
     focusPostOnMap(postFromUrl)
-  }, [livePosts, isLoadingPosts, searchParams, setSearchParams, setSelectedPost, setActivePostIndex, focusPostOnMap])
+  }, [urlPostId, livePosts, isLoadingPosts, searchParams, setSearchParams, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   // ----- initialize map -----
   useEffect(() => {
@@ -512,20 +506,6 @@ export function DiscoverPage() {
     setSelectedPost(null)
     setActivePostIndex(null)
   }, [setSelectedPost, setActivePostIndex])
-
-  const handleSelectPostFromRail = useCallback((post: Post) => {
-    setSelectedPost(post)
-    const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
-    setActivePostIndex(idx >= 0 ? idx : null)
-    focusPostOnMap(post)
-  }, [geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
-
-  const handleFocusPostFromRail = useCallback((post: Post) => {
-    setSelectedPost(post)
-    const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
-    setActivePostIndex(idx >= 0 ? idx : null)
-    focusPostOnMap(post)
-  }, [geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   const handleSharePost = useCallback(async (post: Post): Promise<ShareResult> => {
     const shareUrl = new URL('/discover', window.location.origin)
@@ -701,7 +681,7 @@ export function DiscoverPage() {
 
         {/* Card popover at bottom-center — desktop: popover; mobile: swipeable card */}
         <AnimatePresence>
-          {selectedPost && !showFeedPanel && (
+          {selectedPost && (
             <MapPostCard
               post={selectedPost}
               currentIndex={currentIndex}
@@ -716,28 +696,8 @@ export function DiscoverPage() {
           )}
         </AnimatePresence>
 
-        {/* Feed toggle + feed rail */}
-        <div className="z-20" onClick={(e) => e.stopPropagation()}>
-          <FeedToggleButton
-            postCount={filteredPosts.length}
-            isOpen={showFeedPanel}
-            onToggle={toggleFeedPanel}
-          />
-          <PostRail
-            posts={filteredPosts}
-            selectedPost={selectedPost}
-            onSelectPost={handleSelectPostFromRail}
-            onFocusPost={handleFocusPostFromRail}
-            onSharePost={handleSharePost}
-            onWasThisYou={handleWasThisYou}
-            showOnMobile={showFeedPanel}
-            onClose={() => setShowFeedPanel(false)}
-            searchQuery={isSearchActive ? searchQuery : undefined}
-          />
-        </div>
-
         {/* Empty state */}
-        {!isLoadingPosts && filteredPosts.length === 0 && !showFeedPanel && (
+        {!isLoadingPosts && filteredPosts.length === 0 && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-xl px-6 py-4 shadow-warm border border-warm-200">
             <p className="text-warm-500 text-sm">
               {isSearchActive
