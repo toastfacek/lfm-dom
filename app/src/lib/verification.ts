@@ -10,7 +10,7 @@ import { supabase } from './supabase'
 export async function submitVerification(
   post: Post,
   answer: string,
-): Promise<{ conversationId: string }> {
+): Promise<{ status: 'pending' | 'matched'; conversationId: string | null }> {
   // Check if this is a sample post (for fallback/mock behavior)
   // Sample posts have simple string IDs like '1', '2', etc.
   const isSamplePost = /^\d+$/.test(post.id) && parseInt(post.id) <= 200
@@ -18,11 +18,12 @@ export async function submitVerification(
   if (isSamplePost) {
     // Fallback to mock behavior for sample data
     await new Promise((resolve) => setTimeout(resolve, 600))
-    
-    // Generate a mock conversation ID
-    const conversationId = `mock-${Date.now()}`
-    
-    return { conversationId }
+
+    // Mock sample flow mirrors production: response is pending review first.
+    return {
+      status: 'pending',
+      conversationId: null,
+    }
   }
 
   // Call the real edge function
@@ -47,5 +48,12 @@ export async function submitVerification(
     throw new Error(data.error || 'Verification failed')
   }
 
-  return { conversationId: data.conversation_id }
+  const status = data.status === 'matched' || data.conversation_id
+    ? 'matched'
+    : 'pending'
+
+  return {
+    status,
+    conversationId: data.conversation_id ?? null,
+  }
 }

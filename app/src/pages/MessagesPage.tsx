@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Header } from '../components/layout/Header'
@@ -7,6 +7,7 @@ import { useNavigationStore } from '../stores/navigation'
 import { useAuthStore } from '../stores/auth'
 import { EmptyMessages } from '../components/illustrations/EmptyMessages'
 import { useIsDesktop } from '../hooks/useMediaQuery'
+import { VerificationInbox } from '../components/messages/VerificationInbox'
 
 // ---------------------------------------------------------------------------
 // MessagesPage -- list of conversations (mobile)
@@ -22,6 +23,7 @@ export function MessagesPage() {
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
   const user = useAuthStore((s) => s.user)
+  const [hasVerificationItems, setHasVerificationItems] = useState(false)
 
   useEffect(() => { setActiveTab('messages') }, [setActiveTab])
 
@@ -56,7 +58,14 @@ export function MessagesPage() {
       <Header title="Messages" />
 
       <div className="flex-1 overflow-y-auto">
-        {conversations.length === 0 && (
+        <VerificationInbox
+          onOpenConversation={(conversationId) => {
+            navigate(`/messages/${conversationId}`)
+          }}
+          onHasDataChange={setHasVerificationItems}
+        />
+
+        {conversations.length === 0 && !hasVerificationItems && (
           <div className="flex flex-col items-center justify-center h-full px-8 text-center">
             <EmptyMessages />
             <h3 className="font-bold text-warm-900 text-lg mt-5 mb-1">

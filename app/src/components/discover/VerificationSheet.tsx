@@ -9,7 +9,7 @@ interface VerificationSheetProps {
   post: Post
   isOpen: boolean
   onClose: () => void
-  onSuccess: (conversationId: string) => void
+  onSuccess: (result: { status: 'pending' | 'matched'; conversationId: string | null }) => void
 }
 
 const spring = { type: 'spring' as const, damping: 28, stiffness: 300 }
@@ -24,7 +24,7 @@ export function VerificationSheet({
   const [step, setStep] = useState<'form' | 'success'>('form')
   const [answer, setAnswer] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [result, setResult] = useState<{ status: 'pending' | 'matched'; conversationId: string | null } | null>(null)
   const [verificationError, setVerificationError] = useState<string | null>(null)
 
   // Reset state when sheet opens
@@ -34,7 +34,7 @@ export function VerificationSheet({
       setStep('form')
       setAnswer('')
       setIsSubmitting(false)
-      setConversationId(null)
+      setResult(null)
       setVerificationError(null)
     }
   }, [isOpen])
@@ -56,7 +56,7 @@ export function VerificationSheet({
     setVerificationError(null)
     try {
       const result = await submitVerification(post, answer)
-      setConversationId(result.conversationId)
+      setResult(result)
       setStep('success')
     } catch (err) {
       console.error('Verification submit error:', err)
@@ -68,11 +68,10 @@ export function VerificationSheet({
     }
   }, [answer, isSubmitting, post])
 
-  const handleSendMessage = useCallback(() => {
-    if (conversationId !== null) {
-      onSuccess(conversationId)
-    }
-  }, [conversationId, onSuccess])
+  const handleContinue = useCallback(() => {
+    if (!result) return
+    onSuccess(result)
+  }, [result, onSuccess])
 
   const seekingLabel =
     post.seeking === 'female' ? 'a woman' : post.seeking === 'male' ? 'a man' : 'N/A'
@@ -174,20 +173,22 @@ export function VerificationSheet({
           </motion.div>
 
           <h3 className="text-warm-900 font-semibold text-lg mb-1">
-            Connection made!
+            {result?.status === 'matched' ? 'You are matched!' : 'Response sent'}
           </h3>
           <p className="text-warm-500 text-sm mb-6">
-            Your response has been sent to {post.author}
+            {result?.status === 'matched'
+              ? `${post.author} matched with you. You can chat now.`
+              : `Your response has been sent to ${post.author}. You will see a chat unlock in Messages if they match with you.`}
           </p>
 
           <Button
             variant="primary"
             size="lg"
             fullWidth
-            onClick={handleSendMessage}
+            onClick={handleContinue}
             className="text-base shadow-warm-lg"
           >
-            Send a message
+            {result?.status === 'matched' ? 'Open chat' : 'View messages'}
           </Button>
         </motion.div>
       )}

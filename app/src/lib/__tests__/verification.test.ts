@@ -38,7 +38,8 @@ describe('submitVerification', () => {
 
     const result = await submitVerification(post, 'red shirt')
 
-    expect(result.conversationId).toMatch(/^mock-/)
+    expect(result.status).toBe('pending')
+    expect(result.conversationId).toBeNull()
     // Should not call the edge function
     expect(mockSupabase.functions.invoke).not.toHaveBeenCalled()
   })
@@ -47,7 +48,7 @@ describe('submitVerification', () => {
     const post = makePost({ id: '10000000-0000-0000-0000-000000000001' })
 
     mockSupabase.functions.invoke.mockResolvedValue({
-      data: { success: true, conversation_id: 'conv-abc' },
+      data: { success: true, status: 'matched', conversation_id: 'conv-abc' },
       error: null,
     })
 
@@ -56,6 +57,7 @@ describe('submitVerification', () => {
     expect(mockSupabase.functions.invoke).toHaveBeenCalledWith('verify-answer', {
       body: { post_id: '10000000-0000-0000-0000-000000000001', answer: 'blue hat' },
     })
+    expect(result.status).toBe('matched')
     expect(result.conversationId).toBe('conv-abc')
   })
 
@@ -85,12 +87,14 @@ describe('submitVerification', () => {
     const post = makePost({ id: '201' })
 
     mockSupabase.functions.invoke.mockResolvedValue({
-      data: { success: true, conversation_id: 'conv-xyz' },
+      data: { success: true, status: 'pending', conversation_id: null },
       error: null,
     })
 
-    await submitVerification(post, 'answer')
+    const result = await submitVerification(post, 'answer')
 
+    expect(result.status).toBe('pending')
+    expect(result.conversationId).toBeNull()
     expect(mockSupabase.functions.invoke).toHaveBeenCalled()
   })
 })

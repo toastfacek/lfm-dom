@@ -13,6 +13,7 @@ interface VerifyRequest {
 
 interface VerifyResponse {
   success: boolean
+  status: 'pending' | 'matched'
   conversation_id: string | null
   error?: string
 }
@@ -117,6 +118,7 @@ Deno.serve(async (req) => {
     if (existingConversation?.id) {
       const response: VerifyResponse = {
         success: true,
+        status: 'matched',
         conversation_id: existingConversation.id,
       }
       return new Response(
@@ -125,7 +127,8 @@ Deno.serve(async (req) => {
       )
     }
 
-    // Insert verification attempt
+    // Insert verification attempt. If one already exists and has not been matched
+    // yet, replace the answer so the user can refine their response.
     const { error: attemptError } = await supabase
       .from('verification_attempts')
       .insert({
@@ -133,53 +136,61 @@ Deno.serve(async (req) => {
         user_id: userId,
         answer_given: answer,
         was_correct: true, // Soft-signal model: all answers are "correct"
+        status: 'pending',
+        matched_at: null,
       })
 
     if (attemptError) {
-      // Check for unique constraint violation (already attempted)
-      if (attemptError.code !== '23505') {
+      if (attemptError.code === '23505') {
+        const { error: updateError } = await supabase
+          .from('verification_attempts')
+          .update({
+            answer_given: answer,
+            attempted_at: new Date().toISOString(),
+          })
+          .eq('post_id', post_id)
+          .eq('user_id', userId)
+          .neq('status', 'matched')
+
+        if (updateError) throw updateError
+      } else {
         throw attemptError
       }
     }
 
-    // Create conversation between poster and responder
-    const { data: conversation, error: convError } = await supabase
-      .from('conversations')
-      .insert({
-        post_id,
-        participant_1: post.author_id,
-        participant_2: userId,
-      })
-      .select('id')
+    const { data: attempt, error: attemptFetchError } = await supabase
+      .from('verification_attempts')
+      .select('status')
+      .eq('post_id', post_id)
+      .eq('user_id', userId)
       .single()
 
-    if (convError) {
-      if (convError.code === '23505') {
-        const { data: existing } = await supabase
-          .from('conversations')
-          .select('id')
-          .eq('post_id', post_id)
-          .eq('participant_2', user.id)
-          .eq('is_active', true)
-          .maybeSingle()
+    if (attemptFetchError) throw attemptFetchError
 
-        if (existing?.id) {
-          const response: VerifyResponse = {
-            success: true,
-            conversation_id: existing.id,
-          }
-          return new Response(
-            JSON.stringify(response),
-            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          )
-        }
+    if (attempt?.status === 'matched') {
+      const { data: matchedConversation } = await supabase
+        .from('conversations')
+        .select('id')
+        .eq('post_id', post_id)
+        .eq('participant_2', userId)
+        .eq('is_active', true)
+        .maybeSingle()
+
+      const response: VerifyResponse = {
+        success: true,
+        status: 'matched',
+        conversation_id: matchedConversation?.id ?? null,
       }
-      throw convError
+      return new Response(
+        JSON.stringify(response),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
     }
 
     const response: VerifyResponse = {
       success: true,
-      conversation_id: conversation.id,
+      status: 'pending',
+      conversation_id: null,
     }
 
     return new Response(

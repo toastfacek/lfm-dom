@@ -128,6 +128,8 @@ export interface Database {
           user_id: string
           answer_given: string
           was_correct: boolean
+          status: 'pending' | 'matched' | 'rejected'
+          matched_at: string | null
           attempted_at: string
         }
         Insert: {
@@ -136,6 +138,8 @@ export interface Database {
           user_id: string
           answer_given: string
           was_correct: boolean
+          status?: 'pending' | 'matched' | 'rejected'
+          matched_at?: string | null
           attempted_at?: string
         }
         Update: {
@@ -144,6 +148,8 @@ export interface Database {
           user_id?: string
           answer_given?: string
           was_correct?: boolean
+          status?: 'pending' | 'matched' | 'rejected'
+          matched_at?: string | null
           attempted_at?: string
         }
         Relationships: []

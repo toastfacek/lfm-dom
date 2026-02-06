@@ -35,8 +35,6 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
   const setLocationName = usePostCreationStore((s) => s.setLocationName)
   const verificationQuestion = usePostCreationStore((s) => s.verificationQuestion)
   const setVerificationQuestion = usePostCreationStore((s) => s.setVerificationQuestion)
-  const verificationAnswer = usePostCreationStore((s) => s.verificationAnswer)
-  const setVerificationAnswer = usePostCreationStore((s) => s.setVerificationAnswer)
   const postType = usePostCreationStore((s) => s.postType)
   const setPostType = usePostCreationStore((s) => s.setPostType)
   const transitMeta = usePostCreationStore((s) => s.transitMeta)
@@ -155,7 +153,6 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
         location_point: `POINT(${droppedPin.lng} ${droppedPin.lat})`,
         post_type: postType,
         verification_question: verificationQuestion.trim() || null,
-        verification_answer_hash: verificationAnswer.trim() || null,
       }
 
       // Add transit metadata if applicable
@@ -201,7 +198,7 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
     } finally {
       setIsPublishing(false)
     }
-  }, [canPublish, user, profile, droppedPin, content, seeking, locationName, postType, transitMeta, verificationQuestion, verificationAnswer, resetForm, navigate])
+  }, [canPublish, user, profile, droppedPin, content, seeking, locationName, postType, transitMeta, verificationQuestion, resetForm, navigate])
 
   return (
     <div className="space-y-6">
@@ -300,28 +297,16 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
       {/* Verification question */}
       <div>
         <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-1.5">
-          Security Question
+          Prompt Question (Optional)
         </label>
-        <p className="text-xs text-warm-400 mb-3">Only people who answer correctly can message you</p>
+        <p className="text-xs text-warm-400 mb-3">
+          Ask something only the right person would know, or leave it blank for open-ended responses.
+        </p>
         <input
           type="text"
           value={verificationQuestion}
           onChange={(e) => setVerificationQuestion(e.target.value)}
-          placeholder="What was on my hat?"
-          className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
-        />
-      </div>
-
-      {/* Verification answer */}
-      <div>
-        <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-3">
-          Correct Answer
-        </label>
-        <input
-          type="text"
-          value={verificationAnswer}
-          onChange={(e) => setVerificationAnswer(e.target.value)}
-          placeholder="Garfield"
+          placeholder="What color was my jacket?"
           className="w-full rounded-xl border border-warm-200 bg-warm-50 px-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
       </div>

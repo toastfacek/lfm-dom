@@ -496,11 +496,15 @@ export function DiscoverPage() {
   }, [user, pendingAction, selectedPost, clearPendingAction])
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const handleVerificationSuccess = useCallback((conversationId: string) => {
+  const handleVerificationSuccess = useCallback((result: { status: 'pending' | 'matched'; conversationId: string | null }) => {
     setVerifyingPost(null)
     setSelectedPost(null)
     setActivePostIndex(null)
-    navigate(`/messages/${conversationId}`)
+    if (result.status === 'matched' && result.conversationId) {
+      navigate(`/messages/${result.conversationId}`)
+    } else {
+      navigate('/messages')
+    }
   }, [navigate, setSelectedPost, setActivePostIndex])
 
   // Compute current index for display

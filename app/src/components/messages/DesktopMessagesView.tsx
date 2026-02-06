@@ -4,6 +4,7 @@ import { useNavigationStore } from '../../stores/navigation'
 import { useConversationsStore } from '../../stores/conversations'
 import { useAuthStore } from '../../stores/auth'
 import { EmptyMessages } from '../illustrations/EmptyMessages'
+import { VerificationInbox } from './VerificationInbox'
 import { supabase } from '../../lib/supabase'
 import type { Tables } from '../../lib/database.types'
 import type { Conversation, Message } from '../../lib/types'
@@ -118,6 +119,8 @@ function ConversationListPanel({
   onSelect: (id: string) => void
   onClose: () => void
 }) {
+  const [hasVerificationItems, setHasVerificationItems] = useState(false)
+
   return (
     <>
       <div className="h-[52px] flex items-center justify-between px-5 border-b border-warm-100 shrink-0">
@@ -135,7 +138,13 @@ function ConversationListPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {conversations.length === 0 ? (
+        <VerificationInbox
+          compact
+          onOpenConversation={onSelect}
+          onHasDataChange={setHasVerificationItems}
+        />
+
+        {conversations.length === 0 && !hasVerificationItems ? (
           <div className="flex flex-col items-center justify-center h-full px-6 text-center">
             <EmptyMessages />
             <h3 className="font-bold text-warm-900 text-base mt-4 mb-1">
