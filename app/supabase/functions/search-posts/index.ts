@@ -13,7 +13,17 @@ const RATE_LIMIT_WINDOW_MS = 60_000
 const RATE_LIMIT_MAX_REQUESTS = 30
 const MAX_QUERY_LENGTH = 160
 const OPENAI_TIMEOUT_MS = 10_000
+const EMBEDDING_RETRY_ATTEMPTS = 2
+const EMBEDDING_RETRY_DELAY_MS = 400
 const rateLimitBuckets = new Map<string, { windowStart: number; count: number }>()
+
+type SearchMode = 'semantic' | 'text_fallback'
+
+interface QueryEmbeddingOutcome {
+  embedding: number[] | null
+  mode: SearchMode
+  warning: string | null
+}
 
 function decodeBase64Url(input: string): string | null {
   try {
@@ -69,6 +79,91 @@ function isRateLimited(key: string): boolean {
   bucket.count += 1
   rateLimitBuckets.set(key, bucket)
   return bucket.count > RATE_LIMIT_MAX_REQUESTS
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function embedQuery(query: string): Promise<QueryEmbeddingOutcome> {
+  if (!OPENAI_API_KEY) {
+    return {
+      embedding: null,
+      mode: 'text_fallback',
+      warning: 'Missing OPENAI_API_KEY; using keyword fallback search',
+    }
+  }
+
+  let lastError: string | null = null
+
+  for (let attempt = 1; attempt <= EMBEDDING_RETRY_ATTEMPTS; attempt += 1) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS)
+
+    let embeddingResponse: Response
+    try {
+      embeddingResponse = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${OPENAI_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'text-embedding-3-small',
+          input: query,
+          dimensions: 512,
+        }),
+        signal: controller.signal,
+      })
+    } catch (error) {
+      clearTimeout(timeout)
+      lastError = error instanceof Error ? error.message : 'Embedding request failed'
+      if (attempt < EMBEDDING_RETRY_ATTEMPTS) {
+        await sleep(EMBEDDING_RETRY_DELAY_MS * attempt)
+      }
+      continue
+    }
+    clearTimeout(timeout)
+
+    if (!embeddingResponse.ok) {
+      const errorBody = await embeddingResponse.text().catch(() => '')
+      lastError = `Embedding request failed (${embeddingResponse.status})`
+      if (errorBody) {
+        lastError = `${lastError}: ${errorBody.slice(0, 200)}`
+      }
+      if (attempt < EMBEDDING_RETRY_ATTEMPTS) {
+        await sleep(EMBEDDING_RETRY_DELAY_MS * attempt)
+      }
+      continue
+    }
+
+    let embeddingData: unknown
+    try {
+      embeddingData = await embeddingResponse.json()
+    } catch {
+      lastError = 'Invalid embedding response payload'
+      if (attempt < EMBEDDING_RETRY_ATTEMPTS) {
+        await sleep(EMBEDDING_RETRY_DELAY_MS * attempt)
+      }
+      continue
+    }
+
+    const embedding = (embeddingData as { data?: Array<{ embedding?: number[] }> })?.data?.[0]?.embedding
+    if (Array.isArray(embedding) && embedding.length > 0) {
+      return { embedding, mode: 'semantic', warning: null }
+    }
+
+    lastError = 'Empty embedding response from OpenAI'
+    if (attempt < EMBEDDING_RETRY_ATTEMPTS) {
+      await sleep(EMBEDDING_RETRY_DELAY_MS * attempt)
+    }
+  }
+
+  return {
+    embedding: null,
+    mode: 'text_fallback',
+    warning: lastError ?? 'Embedding unavailable; using keyword fallback search',
+  }
 }
 
 Deno.serve(async (req) => {
@@ -129,61 +224,13 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   }
-  if (!OPENAI_API_KEY) {
-    return new Response(JSON.stringify({ error: 'Missing OPENAI_API_KEY' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
-  }
-
-  // 1. Embed the query
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), OPENAI_TIMEOUT_MS)
-  let embeddingResponse: Response
-  try {
-    embeddingResponse = await fetch('https://api.openai.com/v1/embeddings', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'text-embedding-3-small',
-        input: trimmedQuery,
-        dimensions: 512,
-      }),
-      signal: controller.signal,
-    })
-  } catch {
-    clearTimeout(timeout)
-    return new Response(JSON.stringify({ error: 'Embedding request timed out or failed' }), {
-      status: 504,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
-  }
-  clearTimeout(timeout)
-
-  if (!embeddingResponse.ok) {
-    return new Response(JSON.stringify({ error: 'Failed to embed query' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
-  }
-
-  const embeddingData = await embeddingResponse.json()
-  if (!embeddingData?.data?.length) {
-    return new Response(JSON.stringify({ error: 'Empty embedding response from OpenAI' }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
-  }
-  const queryEmbedding = embeddingData.data[0].embedding
+  const embeddingOutcome = await embedQuery(trimmedQuery)
 
   // 2. Call the search_posts RPC
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
   const { data, error } = await supabase.rpc('search_posts', {
-    query_embedding: JSON.stringify(queryEmbedding),
+    query_embedding: embeddingOutcome.embedding ? JSON.stringify(embeddingOutcome.embedding) : null,
     query_text: trimmedQuery,
     match_count: 30,
     similarity_threshold: 0.3,
@@ -199,7 +246,11 @@ Deno.serve(async (req) => {
     })
   }
 
-  return new Response(JSON.stringify({ results: data }), {
+  return new Response(JSON.stringify({
+    results: data,
+    search_mode: embeddingOutcome.mode,
+    warning: embeddingOutcome.warning,
+  }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
 })

@@ -193,10 +193,20 @@ export function PostForm({ geocodedAddress, geocodedPlace, isGeocoding, onCancel
 
       // Fire-and-forget: generate embedding for search
       if (newPost?.id) {
-        const embeddingText = trimmedPseudonym
-          ? `${trimmedPseudonym}\n\n${trimmedContent}`
-          : trimmedContent
-        embedPost(newPost.id, embeddingText)
+        const transitDescriptor = postType === 'transit' && transitMeta
+          ? [transitMeta.mode, transitMeta.line, transitMeta.busNumber, transitMeta.borough]
+              .filter(Boolean)
+              .join(' ')
+          : ''
+        const embeddingText = [
+          effectiveLocationName,
+          transitDescriptor,
+          trimmedPseudonym,
+          trimmedContent,
+        ]
+          .filter((part) => typeof part === 'string' && part.trim().length > 0)
+          .join('\n\n')
+        void embedPost(newPost.id, embeddingText)
       }
 
       resetForm()
