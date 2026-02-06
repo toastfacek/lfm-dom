@@ -62,7 +62,14 @@ export function DesktopTopBar() {
 
         {/* Messages */}
         <button
-          onClick={() => messagesDrawerOpen ? closeMessagesDrawer() : openMessagesDrawer()}
+          onClick={() => {
+            if (!user && !isLoading) {
+              openAuthSheet({ type: 'viewMessages' })
+              return
+            }
+            if (messagesDrawerOpen) closeMessagesDrawer()
+            else openMessagesDrawer()
+          }}
           className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
             messagesDrawerOpen
               ? 'text-teal bg-warm-100'

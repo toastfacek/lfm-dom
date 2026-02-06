@@ -38,13 +38,8 @@ export function LocationField({ value, isGeocoding, fullAddress, geocodedPlace, 
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
     if (!query.trim()) {
-      setVenueResults([])
-      setTransitResults([])
-      setIsSearching(false)
       return
     }
-
-    setIsSearching(true)
 
     debounceRef.current = setTimeout(async () => {
       const [venues, transit] = await Promise.all([
@@ -79,6 +74,7 @@ export function LocationField({ value, isGeocoding, fullAddress, geocodedPlace, 
     setQuery('')
     setVenueResults([])
     setTransitResults([])
+    setIsSearching(false)
     requestAnimationFrame(() => inputRef.current?.focus())
   }, [])
 
@@ -186,7 +182,17 @@ export function LocationField({ value, isGeocoding, fullAddress, geocodedPlace, 
               ref={inputRef}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                const nextQuery = e.target.value
+                setQuery(nextQuery)
+                if (!nextQuery.trim()) {
+                  setVenueResults([])
+                  setTransitResults([])
+                  setIsSearching(false)
+                } else {
+                  setIsSearching(true)
+                }
+              }}
               onKeyDown={handleKeyDown}
               placeholder="Search venues, addresses, or transit..."
               className="w-full rounded-xl border border-teal/40 bg-white pl-10 pr-5 py-3.5 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"

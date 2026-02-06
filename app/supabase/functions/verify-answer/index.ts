@@ -45,20 +45,12 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const supabasePublishableKey =
-      Deno.env.get('SB_PUBLISHABLE_KEY') ??
-      Deno.env.get('SUPABASE_ANON_KEY') ??
-      supabaseServiceKey
-
     // Client for DB operations (service role)
     const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
-    // Client for JWT verification (publishable/anon)
-    const authClient = createClient(supabaseUrl, supabasePublishableKey)
-
-    const { data: claimsData, error: claimsError } = await authClient.auth.getClaims(token)
-    const userId = claimsData?.claims?.sub
-    if (claimsError || !userId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser(token)
+    const userId = userData?.user?.id
+    if (userError || !userId) {
       return new Response(
         JSON.stringify({ success: false, conversation_id: null, error: 'Invalid token' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

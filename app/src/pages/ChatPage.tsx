@@ -11,6 +11,13 @@ import type { Tables } from '../lib/database.types'
 import type { Message } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
+interface DbMessageRow {
+  id: string
+  content: string
+  sender_id: string
+  created_at: string | null
+}
+
 // ---------------------------------------------------------------------------
 // ChatPage -- threaded message view for a single conversation
 //   Desktop: redirects to /discover and opens the drawer to this conversation
@@ -30,7 +37,6 @@ export function ChatPage() {
   const conversations = useConversationsStore((s) => s.conversations)
   const replyText = useConversationsStore((s) => s.replyText)
   const setReplyText = useConversationsStore((s) => s.setReplyText)
-  const sendMessage = useConversationsStore((s) => s.sendMessage)
   const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
   const markMessagesAsRead = useConversationsStore((s) => s.markMessagesAsRead)
   const receiveMessagePreview = useConversationsStore((s) => s.receiveMessagePreview)
@@ -55,39 +61,26 @@ export function ChatPage() {
       setIsLoading(false)
       return
     }
+    const conversationId = id
 
     async function fetchMessages() {
       setIsLoading(true)
-      
-      // Check if this is a mock/sample conversation
-      if (id?.startsWith('mock-')) {
-        // Use local messages from store
-        const localConv = conversations.find((c) => c.id === id)
-        if (localConv) {
-          setMessages(localConv.messages)
-        }
-        setIsLoading(false)
-        return
-      }
 
       // Fetch real messages from Supabase
-      if (!id) return
-      
       const { data, error } = await supabase
         .from('messages')
         .select('*')
-        .eq('conversation_id', id)
+        .eq('conversation_id', conversationId)
         .order('created_at', { ascending: true })
 
       if (error) {
         console.error('Fetch messages error:', error)
       } else if (data) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mappedMessages: Message[] = data.map((msg: any) => ({
+        const mappedMessages: Message[] = (data as DbMessageRow[]).map((msg) => ({
           id: msg.id,
           text: msg.content,
           isFromMe: msg.sender_id === user?.id,
-          timestamp: new Date(msg.created_at).toLocaleTimeString([], {
+          timestamp: new Date(msg.created_at ?? new Date().toISOString()).toLocaleTimeString([], {
             hour: 'numeric',
             minute: '2-digit',
           }),
@@ -98,18 +91,16 @@ export function ChatPage() {
       setIsLoading(false)
       
       // Mark messages as read
-      if (id) {
-        markMessagesAsRead(id)
-      }
+      void markMessagesAsRead(conversationId)
     }
 
-    fetchMessages()
-  }, [id, user, conversations, markMessagesAsRead])
+    void fetchMessages()
+  }, [id, user, markMessagesAsRead])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
-    if (!id || !user || id.startsWith('mock-')) return
+    if (!id || !user) return
 
     const conversationId = id
     const channel = supabase
@@ -125,18 +116,31 @@ export function ChatPage() {
         (payload) => {
           const newMsg = payload.new
           const createdAt = newMsg.created_at ?? new Date().toISOString()
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: newMsg.id,
-              text: newMsg.content,
-              isFromMe: newMsg.sender_id === user?.id,
-              timestamp: new Date(newMsg.created_at).toLocaleTimeString([], {
-                hour: 'numeric',
-                minute: '2-digit',
-              }),
-            },
-          ])
+          const mappedIncoming: Message = {
+            id: newMsg.id,
+            text: newMsg.content,
+            isFromMe: newMsg.sender_id === user?.id,
+            timestamp: new Date(createdAt).toLocaleTimeString([], {
+              hour: 'numeric',
+              minute: '2-digit',
+            }),
+          }
+          setMessages((prev) => {
+            if (prev.some((msg) => msg.id === mappedIncoming.id)) {
+              return prev
+            }
+            if (mappedIncoming.isFromMe) {
+              const optimisticIndex = prev.findIndex(
+                (msg) => msg.id.startsWith('temp-') && msg.text === mappedIncoming.text,
+              )
+              if (optimisticIndex >= 0) {
+                const next = [...prev]
+                next[optimisticIndex] = mappedIncoming
+                return next
+              }
+            }
+            return [...prev, mappedIncoming]
+          })
           receiveMessagePreview(conversationId, {
             text: newMsg.content,
             senderId: newMsg.sender_id,
@@ -154,7 +158,7 @@ export function ChatPage() {
     return () => {
       channel.unsubscribe()
     }
-  }, [id, user, receiveMessagePreview])
+  }, [id, user, receiveMessagePreview, markMessagesAsRead])
 
   // If not found, navigate back
   useEffect(() => {
@@ -189,23 +193,14 @@ export function ChatPage() {
     setReplyText('')
     inputRef.current?.focus()
 
-    // Send to Supabase if it's a real conversation
-    if (!id.startsWith('mock-')) {
-      try {
-        await sendMessageToSupabase(id, content)
-      } catch (error) {
-        console.error('Send message error:', error)
-        // Remove optimistic message on error
-        setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id))
-      }
-    } else {
-      // Use local store for mock conversations
-      const conv = conversations.find((c) => c.id === id)
-      if (conv) {
-        sendMessage(id, optimisticMsg)
-      }
+    try {
+      await sendMessageToSupabase(id, content)
+    } catch (error) {
+      console.error('Send message error:', error)
+      // Remove optimistic message on error
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id))
     }
-  }, [id, replyText, sendMessageToSupabase, sendMessage, conversations, setReplyText])
+  }, [id, replyText, sendMessageToSupabase, setReplyText])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

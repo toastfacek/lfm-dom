@@ -11,22 +11,7 @@ export async function submitVerification(
   post: Post,
   answer: string,
 ): Promise<{ status: 'pending' | 'matched'; conversationId: string | null }> {
-  // Check if this is a sample post (for fallback/mock behavior)
-  // Sample posts have simple string IDs like '1', '2', etc.
-  const isSamplePost = /^\d+$/.test(post.id) && parseInt(post.id) <= 200
-
-  if (isSamplePost) {
-    // Fallback to mock behavior for sample data
-    await new Promise((resolve) => setTimeout(resolve, 600))
-
-    // Mock sample flow mirrors production: response is pending review first.
-    return {
-      status: 'pending',
-      conversationId: null,
-    }
-  }
-
-  // Call the real edge function
+  // Call the real edge function for all posts.
   const { data, error } = await supabase.functions.invoke('verify-answer', {
     body: { post_id: post.id, answer },
   })

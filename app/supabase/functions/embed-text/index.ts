@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
+import { createClient } from "jsr:@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -6,6 +7,8 @@ const corsHeaders = {
 }
 
 const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY')
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -17,9 +20,11 @@ Deno.serve(async (req) => {
   }
 
   let text: string
+  let id: string
   try {
     const body = await req.json()
     text = body.text
+    id = body.id
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON body' }), {
       status: 400,
@@ -27,8 +32,8 @@ Deno.serve(async (req) => {
     })
   }
 
-  if (!text || typeof text !== 'string') {
-    return new Response(JSON.stringify({ error: 'text is required' }), {
+  if (!text || typeof text !== 'string' || !id || typeof id !== 'string') {
+    return new Response(JSON.stringify({ error: 'id and text are required' }), {
       status: 400,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
@@ -63,8 +68,22 @@ Deno.serve(async (req) => {
     })
   }
   const embedding = data.data[0].embedding
+  const vectorLiteral = `[${embedding.join(',')}]`
 
-  return new Response(JSON.stringify({ embedding }), {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+  const { error: updateError } = await supabase
+    .from('posts')
+    .update({ embedding: vectorLiteral })
+    .eq('id', id)
+
+  if (updateError) {
+    return new Response(JSON.stringify({ error: updateError.message }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  return new Response(JSON.stringify({ success: true, id }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
 })

@@ -281,6 +281,16 @@ export function VerificationInbox({
       setError(null)
 
       try {
+        const { error: updateAttemptError } = await supabase
+          .from('verification_attempts')
+          .update({
+            status: 'matched',
+            matched_at: new Date().toISOString(),
+          })
+          .eq('id', attempt.attemptId)
+
+        if (updateAttemptError) throw updateAttemptError
+
         let conversationId = attempt.conversationId
 
         if (!conversationId) {
@@ -313,16 +323,6 @@ export function VerificationInbox({
             conversationId = insertedConversation.id
           }
         }
-
-        const { error: updateAttemptError } = await supabase
-          .from('verification_attempts')
-          .update({
-            status: 'matched',
-            matched_at: new Date().toISOString(),
-          })
-          .eq('id', attempt.attemptId)
-
-        if (updateAttemptError) throw updateAttemptError
 
         await fetchVerificationData()
         await fetchConversations()

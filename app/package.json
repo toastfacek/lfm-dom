@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "realtime:smoke": "node scripts/realtime_smoke.mjs",
+    "e2e:core": "node scripts/core_flow_e2e.mjs",
     "test": "vitest run"
   },
   "dependencies": {

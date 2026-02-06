@@ -9,7 +9,6 @@ import { useSearchStore } from '../stores/search'
 import { useAuthStore } from '../stores/auth'
 import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
-import { SAMPLE_POSTS } from '../lib/constants'
 import { MapPostCard } from '../components/discover/MapPostCard'
 import { FilterDropdown } from '../components/discover/FilterDropdown'
 import { SearchBar } from '../components/discover/SearchBar'
@@ -110,22 +109,23 @@ export function DiscoverPage() {
   
   // Live posts from Supabase
   const [livePosts, setLivePosts] = useState<Post[]>([])
+  const [isLoadingPosts, setIsLoadingPosts] = useState(true)
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
 
   // Fetch posts from Supabase
   useEffect(() => {
     async function fetchPosts() {
+      setIsLoadingPosts(true)
       try {
         const { data, error } = await supabase
           .from('public_posts')
           .select('*')
           .eq('is_expired', false)
           .order('created_at', { ascending: false })
-          .limit(200)
+          .limit(2000)
         
         if (error) {
           console.error('Fetch posts error:', error)
-          // Fall back to sample posts
           setLivePosts([])
         } else if (data) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,6 +156,8 @@ export function DiscoverPage() {
       } catch (error) {
         console.error('Fetch posts error:', error)
         setLivePosts([])
+      } finally {
+        setIsLoadingPosts(false)
       }
     }
 
@@ -202,23 +204,9 @@ export function DiscoverPage() {
     }
   }, [])
 
-  // Merge live posts with sample posts, deduplicating seeded data
-  const postsSource = useMemo(() => {
-    if (livePosts.length === 0) return SAMPLE_POSTS
-
-    const liveIds = new Set(livePosts.map(p => p.id))
-    // Seed data uses deterministic UUIDs: ID "N" → "10000000-0000-0000-0000-{N padded 12}"
-    const sampleToUuid = (id: string) =>
-      `10000000-0000-0000-0000-${id.padStart(12, '0')}`
-
-    const uniqueSamples = SAMPLE_POSTS.filter(
-      p => !liveIds.has(sampleToUuid(p.id))
-    )
-    return [...livePosts, ...uniqueSamples]
-  }, [livePosts])
-
   // Search
-  useSearch(postsSource)
+  const mapCenter = useMapStore((s) => s.mapCenter)
+  useSearch(mapCenter)
   const searchResults = useSearchStore((s) => s.results)
   const searchQuery = useSearchStore((s) => s.query)
   const isSearchActive = searchResults !== null
@@ -230,6 +218,14 @@ export function DiscoverPage() {
   const setSelectedPost = useMapStore((s) => s.setSelectedPost)
   const activePostIndex = useMapStore((s) => s.activePostIndex)
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
+  const setMapCenter = useMapStore((s) => s.setMapCenter)
+
+  const [currentTimeMs, setCurrentTimeMs] = useState(0)
+  useEffect(() => {
+    setCurrentTimeMs(Date.now())
+    const interval = window.setInterval(() => setCurrentTimeMs(Date.now()), 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   // Keep navigation store in sync + clear stale search on mount
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
@@ -246,26 +242,25 @@ export function DiscoverPage() {
     if (isSearchActive && searchResults.length > 0) {
       // Map search result UUIDs to post IDs
       const resultIds = new Set(searchResults.map((r) => r.id))
-      base = postsSource.filter((p) => resultIds.has(p.id))
+      base = livePosts.filter((p) => resultIds.has(p.id))
       const idOrder = searchResults.map((r) => r.id)
       base.sort((a, b) => idOrder.indexOf(a.id) - idOrder.indexOf(b.id))
     } else if (isSearchActive && searchResults.length === 0) {
       base = []
     } else {
-      base = [...postsSource]
+      base = [...livePosts]
     }
 
     return base.filter((p) => {
       if (selectedDate !== 'all' && p.createdAt) {
         const postTime = new Date(p.createdAt).getTime()
-        const now = Date.now()
         const hours = selectedDate === '24h' ? 24 : selectedDate === '3d' ? 72 : 168
-        if (now - postTime > hours * 3_600_000) return false
+        if (currentTimeMs - postTime > hours * 3_600_000) return false
       }
       if (genderFilter !== 'all' && p.seeking !== genderFilter) return false
       return true
     })
-  }, [searchResults, isSearchActive, selectedDate, genderFilter, postsSource])
+  }, [searchResults, isSearchActive, selectedDate, genderFilter, livePosts, currentTimeMs])
 
   // ----- geo-sorted posts: west→east for arrow key cycling -----
   const geoSortedPosts = useMemo(() => {
@@ -289,13 +284,23 @@ export function DiscoverPage() {
 
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left')
 
+    map.on('load', () => {
+      const center = map.getCenter()
+      setMapCenter({ lat: center.lat, lng: center.lng })
+    })
+    map.on('moveend', () => {
+      const center = map.getCenter()
+      setMapCenter({ lat: center.lat, lng: center.lng })
+    })
+
     mapRef.current = map
 
     return () => {
       map.remove()
       mapRef.current = null
+      setMapCenter(null)
     }
-  }, [])
+  }, [setMapCenter])
 
   // ----- render markers whenever filteredPosts changes -----
   const renderMarkers = useCallback(() => {
@@ -487,14 +492,12 @@ export function DiscoverPage() {
   }, [user, isLoading, selectedPost, openAuthSheet])
 
   // Resume verification after auth
-  /* eslint-disable react-hooks/set-state-in-effect -- intentional resume after auth */
   useEffect(() => {
     if (user && pendingAction?.type === 'verify' && selectedPost) {
       setVerifyingPost(selectedPost)
       clearPendingAction()
     }
   }, [user, pendingAction, selectedPost, clearPendingAction])
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleVerificationSuccess = useCallback((result: { status: 'pending' | 'matched'; conversationId: string | null }) => {
     setVerifyingPost(null)
@@ -605,7 +608,7 @@ export function DiscoverPage() {
         </AnimatePresence>
 
         {/* Empty state */}
-        {filteredPosts.length === 0 && (
+        {!isLoadingPosts && filteredPosts.length === 0 && (
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/90 backdrop-blur-sm rounded-xl px-6 py-4 shadow-warm border border-warm-200">
             <p className="text-warm-500 text-sm">
               {isSearchActive

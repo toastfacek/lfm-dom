@@ -33,15 +33,21 @@ function makePost(overrides: Partial<Post> = {}): Post {
 }
 
 describe('submitVerification', () => {
-  it('uses mock delay path for sample posts (numeric ID ≤ 200)', async () => {
+  it('calls edge function for numeric ids too (no sample fallback)', async () => {
     const post = makePost({ id: '42' })
+
+    mockSupabase.functions.invoke.mockResolvedValue({
+      data: { success: true, status: 'pending', conversation_id: null },
+      error: null,
+    })
 
     const result = await submitVerification(post, 'red shirt')
 
     expect(result.status).toBe('pending')
     expect(result.conversationId).toBeNull()
-    // Should not call the edge function
-    expect(mockSupabase.functions.invoke).not.toHaveBeenCalled()
+    expect(mockSupabase.functions.invoke).toHaveBeenCalledWith('verify-answer', {
+      body: { post_id: '42', answer: 'red shirt' },
+    })
   })
 
   it('calls edge function for real posts (UUID)', async () => {
@@ -59,6 +65,20 @@ describe('submitVerification', () => {
     })
     expect(result.status).toBe('matched')
     expect(result.conversationId).toBe('conv-abc')
+  })
+
+  it('treats conversation_id as matched even if status is missing', async () => {
+    const post = makePost({ id: '10000000-0000-0000-0000-000000000009' })
+
+    mockSupabase.functions.invoke.mockResolvedValue({
+      data: { success: true, conversation_id: 'conv-fallback' },
+      error: null,
+    })
+
+    const result = await submitVerification(post, 'blue hat')
+
+    expect(result.status).toBe('matched')
+    expect(result.conversationId).toBe('conv-fallback')
   })
 
   it('throws on edge function error', async () => {
@@ -83,18 +103,4 @@ describe('submitVerification', () => {
     await expect(submitVerification(post, 'answer')).rejects.toThrow('Wrong answer format')
   })
 
-  it('treats numeric IDs > 200 as real posts', async () => {
-    const post = makePost({ id: '201' })
-
-    mockSupabase.functions.invoke.mockResolvedValue({
-      data: { success: true, status: 'pending', conversation_id: null },
-      error: null,
-    })
-
-    const result = await submitVerification(post, 'answer')
-
-    expect(result.status).toBe('pending')
-    expect(result.conversationId).toBeNull()
-    expect(mockSupabase.functions.invoke).toHaveBeenCalled()
-  })
 })

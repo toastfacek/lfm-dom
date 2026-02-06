@@ -45,15 +45,11 @@ export function UnifiedPostPage() {
     return () => { resetForm() }
   }, [resetForm])
 
-  // Re-show form when user drops a pin (e.g. after dismissing on mobile)
-  useEffect(() => {
-    if (droppedPin) setFormVisible(true)
-  }, [droppedPin])
-
   // After auth completes, if we had a pending pin, apply it
   useEffect(() => {
     if (user && pendingPinRef.current) {
       setDroppedPin(pendingPinRef.current)
+      requestAnimationFrame(() => setFormVisible(true))
       pendingPinRef.current = null
     }
   }, [user, setDroppedPin])
@@ -66,6 +62,7 @@ export function UnifiedPostPage() {
       return
     }
     setDroppedPin({ lat, lng })
+    setFormVisible(true)
   }, [user, isLoading, openAuthSheet, setDroppedPin])
 
   // Initialize map
@@ -129,6 +126,7 @@ export function UnifiedPostPage() {
     marker.on('dragend', () => {
       const lngLat = marker.getLngLat()
       setDroppedPin({ lat: lngLat.lat, lng: lngLat.lng })
+      setFormVisible(true)
     })
 
     pinMarkerRef.current = marker
@@ -137,6 +135,7 @@ export function UnifiedPostPage() {
   // Location change callback for LocationField — moves pin + map
   const handleLocationChange = useCallback((lat: number, lng: number) => {
     setDroppedPin({ lat, lng })
+    setFormVisible(true)
     mapRef.current?.flyTo({ center: [lng, lat], zoom: 15, duration: 800 })
   }, [setDroppedPin])
 

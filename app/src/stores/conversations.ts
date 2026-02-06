@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { Conversation, Message } from '../lib/types'
-import { SAMPLE_CONVERSATIONS } from '../lib/constants'
 import { supabase } from '../lib/supabase'
 import type { InsertTables } from '../lib/database.types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -18,7 +17,6 @@ interface ConversationsState {
 interface ConversationsActions {
   setSelectedConversation: (conversation: Conversation | null) => void
   setReplyText: (text: string) => void
-  sendMessage: (conversationId: string, message: Omit<Message, 'id'>) => void
   receiveMessagePreview: (conversationId: string, payload: {
     text: string
     senderId: string
@@ -33,11 +31,38 @@ interface ConversationsActions {
   markMessagesAsRead: (conversationId: string) => Promise<void>
 }
 
-// Generate next message ID as string (for local fallback)
-function getNextMessageId(messages: Message[]): string {
-  if (messages.length === 0) return '1'
-  const maxId = Math.max(...messages.map((m) => parseInt(m.id, 10)))
-  return String(maxId + 1)
+interface DbUserRef {
+  display_name: string | null
+}
+
+interface DbPostRef {
+  location_name: string | null
+  content: string | null
+  author: DbUserRef | null
+}
+
+interface DbLastMessageRef {
+  content: string
+  created_at: string
+  sender_id: string
+}
+
+interface DbConversation {
+  id: string
+  participant_1: string
+  participant_2: string
+  created_at: string
+  post: DbPostRef | null
+  p1_user: DbUserRef | null
+  p2_user: DbUserRef | null
+  last_messages: DbLastMessageRef[] | null
+}
+
+interface DbMessage {
+  id: string
+  content: string
+  sender_id: string
+  created_at: string | null
 }
 
 function formatMessageTimestamp(createdAt: string): string {
@@ -55,15 +80,14 @@ function bumpConversationToTop(conversations: Conversation[], conversationId: st
 }
 
 // Map DB conversation to frontend type
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): Conversation {
+function mapDbConversation(dbConv: DbConversation, currentUserId: string): Conversation {
   // Resolve the "other" participant — current user could be either side
   const isParticipant1 = dbConv.participant_1 === currentUserId
   const otherUser = isParticipant1 ? dbConv.p2_user : dbConv.p1_user
 
   // last_messages is an array from the join; grab the most recent one
   const lastMsg = Array.isArray(dbConv.last_messages) && dbConv.last_messages.length > 0
-    ? dbConv.last_messages.reduce((latest: Record<string, any> | null, msg: Record<string, any>) => {
+    ? dbConv.last_messages.reduce((latest: DbLastMessageRef | null, msg: DbLastMessageRef) => {
       if (!latest) return msg
       const latestTime = latest.created_at ? new Date(latest.created_at).getTime() : 0
       const msgTime = msg.created_at ? new Date(msg.created_at).getTime() : 0
@@ -90,21 +114,21 @@ function mapDbConversation(dbConv: Record<string, any>, currentUserId: string): 
 }
 
 // Map DB message to frontend type
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function mapDbMessage(dbMsg: Record<string, any>, currentUserId: string | null): Message {
+function mapDbMessage(dbMsg: DbMessage, currentUserId: string | null): Message {
+  const createdAt = dbMsg.created_at ?? new Date().toISOString()
   return {
     id: dbMsg.id,
     text: dbMsg.content,
     isFromMe: currentUserId ? dbMsg.sender_id === currentUserId : false,
-    timestamp: formatMessageTimestamp(dbMsg.created_at),
+    timestamp: formatMessageTimestamp(createdAt),
   }
 }
 
 export const useConversationsStore = create<
   ConversationsState & ConversationsActions
 >()(
-  immer((set, get) => ({
-    conversations: SAMPLE_CONVERSATIONS,
+  immer((set) => ({
+    conversations: [],
     selectedConversation: null,
     replyText: '',
     isLoading: false,
@@ -118,37 +142,6 @@ export const useConversationsStore = create<
     setReplyText: (text) =>
       set((state) => {
         state.replyText = text
-      }),
-
-    // Local message sending (fallback for sample data)
-    sendMessage: (conversationId, message) =>
-      set((state) => {
-        const conversation = state.conversations.find(
-          (c) => c.id === conversationId,
-        )
-        if (!conversation) return
-
-        const newMessage: Message = {
-          ...message,
-          id: getNextMessageId(conversation.messages),
-        }
-
-        conversation.messages.push(newMessage)
-        conversation.lastMessage = newMessage.text
-        conversation.isFromMe = newMessage.isFromMe
-        conversation.timestamp = newMessage.timestamp
-        if (newMessage.isFromMe) {
-          conversation.unreadCount = 0
-        }
-
-        if (
-          state.selectedConversation &&
-          state.selectedConversation.id === conversationId
-        ) {
-          state.selectedConversation = { ...conversation }
-        }
-
-        bumpConversationToTop(state.conversations, conversationId)
       }),
 
     receiveMessagePreview: (conversationId, payload) =>
@@ -208,8 +201,7 @@ export const useConversationsStore = create<
 
         if (error) throw error
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const conversations = (dbConversations || []).map((conv: Record<string, any>) =>
+        const conversations = ((dbConversations || []) as DbConversation[]).map((conv) =>
           mapDbConversation(conv, user.id)
         )
 
@@ -266,12 +258,6 @@ export const useConversationsStore = create<
 
         if (error) throw error
 
-        // Optimistic local update
-        get().sendMessage(conversationId, {
-          text: content,
-          isFromMe: true,
-          timestamp: 'Just now',
-        })
       } catch (error) {
         console.error('Send message error:', error)
         throw error
@@ -292,7 +278,7 @@ export const useConversationsStore = create<
             filter: `conversation_id=eq.${conversationId}`,
           },
           (payload) => {
-            const newMessage = mapDbMessage(payload.new, currentUserId)
+            const newMessage = mapDbMessage(payload.new as unknown as DbMessage, currentUserId)
             
             set((state) => {
               const conversation = state.conversations.find(

@@ -43,6 +43,7 @@ let anonA = null
 let anonB = null
 let clientA = null
 let clientB = null
+let lastRealtimeStatus = 'INIT'
 
 try {
   const { data: userA, error: userAError } = await admin.auth.admin.createUser({
@@ -112,8 +113,52 @@ try {
     body: { post_id: postId, answer: 'smoke' },
   })
   if (verifyError) throw verifyError
-  if (!verifyData?.conversation_id) throw new Error('Missing conversation id')
-  conversationId = verifyData.conversation_id
+  if (!verifyData?.success) throw new Error(verifyData?.error || 'verify-answer failed')
+
+  const { data: attemptRow, error: attemptError } = await clientA
+    .from('verification_attempts')
+    .select('id')
+    .eq('post_id', postId)
+    .eq('user_id', userBId)
+    .single()
+  if (attemptError) throw attemptError
+
+  const { error: matchError } = await clientA
+    .from('verification_attempts')
+    .update({
+      status: 'matched',
+      matched_at: new Date().toISOString(),
+    })
+    .eq('id', attemptRow.id)
+  if (matchError) throw matchError
+
+  const { data: conversationRow, error: conversationError } = await clientA
+    .from('conversations')
+    .insert({
+      post_id: postId,
+      participant_1: userAId,
+      participant_2: userBId,
+    })
+    .select('id')
+    .single()
+  if (conversationError) {
+    if (conversationError.code === '23505') {
+      const { data: existingConversation, error: existingConversationError } = await clientA
+        .from('conversations')
+        .select('id')
+        .eq('post_id', postId)
+        .eq('participant_2', userBId)
+        .eq('is_active', true)
+        .maybeSingle()
+      if (existingConversationError) throw existingConversationError
+      if (!existingConversation?.id) throw new Error('Missing conversation after duplicate key')
+      conversationId = existingConversation.id
+    } else {
+      throw conversationError
+    }
+  } else {
+    conversationId = conversationRow.id
+  }
 
   let received = false
   channel = clientA
@@ -133,8 +178,11 @@ try {
 
   await new Promise((resolve, reject) => {
     channel.subscribe((status) => {
+      lastRealtimeStatus = status
       if (status === 'SUBSCRIBED') resolve()
-      if (status === 'CHANNEL_ERROR') reject(new Error('Realtime channel error'))
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        reject(new Error(`Realtime channel status: ${status}`))
+      }
     })
   })
 
@@ -156,7 +204,21 @@ try {
   }
 
   if (!received) {
-    throw new Error('Realtime insert not received within timeout')
+    const { data: visibleToParticipant, error: visibilityError } = await clientA
+      .from('messages')
+      .select('id, content')
+      .eq('id', messageId)
+      .maybeSingle()
+
+    if (visibilityError) {
+      throw new Error(
+        `Realtime insert timeout (last status: ${lastRealtimeStatus}); participant read failed: ${visibilityError.message}`,
+      )
+    }
+
+    throw new Error(
+      `Realtime insert timeout (last status: ${lastRealtimeStatus}); participant can read: ${Boolean(visibleToParticipant?.id)}`,
+    )
   }
 
   console.log('Realtime smoke test: PASSED')

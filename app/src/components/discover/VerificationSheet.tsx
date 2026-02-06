@@ -28,7 +28,6 @@ export function VerificationSheet({
   const [verificationError, setVerificationError] = useState<string | null>(null)
 
   // Reset state when sheet opens
-  /* eslint-disable react-hooks/set-state-in-effect -- intentional modal reset on open */
   useEffect(() => {
     if (isOpen) {
       setStep('form')
@@ -38,7 +37,6 @@ export function VerificationSheet({
       setVerificationError(null)
     }
   }, [isOpen])
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Desktop: close on Escape
   useEffect(() => {

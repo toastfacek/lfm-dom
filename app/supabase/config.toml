@@ -351,6 +351,12 @@ allow_dynamic_registration = false
 [functions.embed-text]
 verify_jwt = false
 
+[functions.search-posts]
+verify_jwt = false
+
+[functions.verify-answer]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.

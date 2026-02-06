@@ -10,6 +10,13 @@ import type { Tables } from '../../lib/database.types'
 import type { Conversation, Message } from '../../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
+interface DbMessageRow {
+  id: string
+  content: string
+  sender_id: string
+  created_at: string | null
+}
+
 // ---------------------------------------------------------------------------
 // MessagesDrawer — right-side drawer overlay for desktop
 //   Single column: conversation list → chat view (internal navigation)
@@ -26,7 +33,6 @@ export function MessagesDrawer() {
   const fetchConversations = useConversationsStore((s) => s.fetchConversations)
   const replyText = useConversationsStore((s) => s.replyText)
   const setReplyText = useConversationsStore((s) => s.setReplyText)
-  const sendMessage = useConversationsStore((s) => s.sendMessage)
   const sendMessageToSupabase = useConversationsStore((s) => s.sendMessageToSupabase)
   const user = useAuthStore((s) => s.user)
 
@@ -79,14 +85,10 @@ export function MessagesDrawer() {
                 replyText={replyText}
                 onReplyTextChange={setReplyText}
                 onSend={async (msg) => {
-                  if (activeConversation.id.startsWith('mock-')) {
-                    sendMessage(activeConversation.id, msg)
-                  } else {
-                    try {
-                      await sendMessageToSupabase(activeConversation.id, msg.text)
-                    } catch (error) {
-                      console.error('Send message error:', error)
-                    }
+                  try {
+                    await sendMessageToSupabase(activeConversation.id, msg.text)
+                  } catch (error) {
+                    console.error('Send message error:', error)
                   }
                 }}
                 onBack={() => openDrawer()}
@@ -215,7 +217,7 @@ function ChatPanel({
   conversation: Conversation
   replyText: string
   onReplyTextChange: (text: string) => void
-  onSend: (msg: Omit<Message, 'id'>) => void
+  onSend: (msg: Omit<Message, 'id'>) => Promise<void>
   onBack: () => void
   onClose: () => void
 }) {
@@ -231,8 +233,8 @@ function ChatPanel({
   // Fetch messages from Supabase
   /* eslint-disable react-hooks/set-state-in-effect -- data fetch effect */
   useEffect(() => {
-    if (!conversation.id || !user || conversation.id.startsWith('mock-')) {
-      setMessages(conversation.messages)
+    if (!conversation.id || !user) {
+      setMessages([])
       return
     }
 
@@ -246,12 +248,11 @@ function ChatPanel({
       if (error) {
         console.error('Fetch messages error:', error)
       } else if (data) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mappedMessages: Message[] = data.map((msg: any) => ({
+        const mappedMessages: Message[] = (data as DbMessageRow[]).map((msg) => ({
           id: msg.id,
           text: msg.content,
           isFromMe: msg.sender_id === user?.id,
-          timestamp: new Date(msg.created_at).toLocaleTimeString([], {
+          timestamp: new Date(msg.created_at ?? new Date().toISOString()).toLocaleTimeString([], {
             hour: 'numeric',
             minute: '2-digit',
           }),
@@ -263,12 +264,12 @@ function ChatPanel({
     }
 
     fetchMessages()
-  }, [conversation.id, user, conversation.messages])
+  }, [conversation.id, user, markMessagesAsRead])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Subscribe to realtime messages
   useEffect(() => {
-    if (!conversation.id || !user || conversation.id.startsWith('mock-')) return
+    if (!conversation.id || !user) return
 
     const channel = supabase
       .channel(`drawer-messages:${conversation.id}`)
@@ -283,18 +284,31 @@ function ChatPanel({
         (payload) => {
           const newMsg = payload.new
           const createdAt = newMsg.created_at ?? new Date().toISOString()
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: newMsg.id,
-              text: newMsg.content,
-              isFromMe: newMsg.sender_id === user?.id,
-              timestamp: new Date(newMsg.created_at).toLocaleTimeString([], {
-                hour: 'numeric',
-                minute: '2-digit',
-              }),
-            },
-          ])
+          const mappedIncoming: Message = {
+            id: newMsg.id,
+            text: newMsg.content,
+            isFromMe: newMsg.sender_id === user?.id,
+            timestamp: new Date(createdAt).toLocaleTimeString([], {
+              hour: 'numeric',
+              minute: '2-digit',
+            }),
+          }
+          setMessages((prev) => {
+            if (prev.some((msg) => msg.id === mappedIncoming.id)) {
+              return prev
+            }
+            if (mappedIncoming.isFromMe) {
+              const optimisticIndex = prev.findIndex(
+                (msg) => msg.id.startsWith('temp-') && msg.text === mappedIncoming.text,
+              )
+              if (optimisticIndex >= 0) {
+                const next = [...prev]
+                next[optimisticIndex] = mappedIncoming
+                return next
+              }
+            }
+            return [...prev, mappedIncoming]
+          })
           receiveMessagePreview(conversation.id, {
             text: newMsg.content,
             senderId: newMsg.sender_id,
@@ -323,13 +337,19 @@ function ChatPanel({
     inputRef.current?.focus()
   }, [conversation.id, onReplyTextChange])
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback(async () => {
     if (!replyText.trim()) return
+
+    const tempId = `temp-${Date.now()}`
     const msg: Omit<Message, 'id'> = { text: replyText.trim(), isFromMe: true, timestamp: 'Just now' }
     
     // Optimistic update
-    setMessages((prev) => [...prev, { ...msg, id: `temp-${Date.now()}` }])
-    onSend(msg)
+    setMessages((prev) => [...prev, { ...msg, id: tempId }])
+    try {
+      await onSend(msg)
+    } catch {
+      setMessages((prev) => prev.filter((message) => message.id !== tempId))
+    }
     onReplyTextChange('')
     inputRef.current?.focus()
   }, [replyText, onSend, onReplyTextChange])

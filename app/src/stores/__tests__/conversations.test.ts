@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { User } from '@supabase/supabase-js'
 
 // Mock supabase before importing the store
 const mockSupabase = {
@@ -19,6 +20,11 @@ vi.mock('../../lib/constants', () => ({
 
 // Import after mocks are set up
 const { useConversationsStore } = await import('../conversations')
+const { useAuthStore } = await import('../auth')
+
+function makeAuthUser(id: string): User {
+  return { id } as User
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -30,6 +36,7 @@ beforeEach(() => {
     isLoading: false,
     error: null,
   })
+  useAuthStore.setState({ user: null })
 })
 
 describe('fetchConversations', () => {
@@ -277,5 +284,108 @@ describe('markMessagesAsRead', () => {
     await useConversationsStore.getState().markMessagesAsRead('conv-1')
 
     expect(mockSupabase.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('receiveMessagePreview', () => {
+  it('bumps conversation to top and increments unread for incoming messages', () => {
+    useAuthStore.setState({ user: makeAuthUser('user-1') })
+    useConversationsStore.setState({
+      conversations: [
+        {
+          id: 'conv-1',
+          otherPerson: 'A',
+          location: 'Loc 1',
+          lastMessage: 'old',
+          isFromMe: false,
+          timestamp: 'old',
+          unreadCount: 0,
+          originalPost: { author: 'A', content: 'x' },
+          messages: [],
+        },
+        {
+          id: 'conv-2',
+          otherPerson: 'B',
+          location: 'Loc 2',
+          lastMessage: 'old',
+          isFromMe: false,
+          timestamp: 'old',
+          unreadCount: 0,
+          originalPost: { author: 'B', content: 'y' },
+          messages: [],
+        },
+      ],
+    })
+
+    useConversationsStore.getState().receiveMessagePreview('conv-2', {
+      text: 'new inbound',
+      senderId: 'user-2',
+      createdAt: '2025-01-15T11:00:00Z',
+    })
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations[0].id).toBe('conv-2')
+    expect(state.conversations[0].lastMessage).toBe('new inbound')
+    expect(state.conversations[0].isFromMe).toBe(false)
+    expect(state.conversations[0].unreadCount).toBe(1)
+  })
+
+  it('does not increment unread when selected conversation is active', () => {
+    useAuthStore.setState({ user: makeAuthUser('user-1') })
+    const activeConversation = {
+      id: 'conv-2',
+      otherPerson: 'B',
+      location: 'Loc 2',
+      lastMessage: 'old',
+      isFromMe: false,
+      timestamp: 'old',
+      unreadCount: 0,
+      originalPost: { author: 'B', content: 'y' },
+      messages: [],
+    }
+
+    useConversationsStore.setState({
+      conversations: [activeConversation],
+      selectedConversation: activeConversation,
+    })
+
+    useConversationsStore.getState().receiveMessagePreview('conv-2', {
+      text: 'active chat message',
+      senderId: 'user-2',
+      createdAt: '2025-01-15T11:05:00Z',
+    })
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations[0].unreadCount).toBe(0)
+    expect(state.selectedConversation?.lastMessage).toBe('active chat message')
+  })
+
+  it('does not increment unread for current user messages', () => {
+    useAuthStore.setState({ user: makeAuthUser('user-1') })
+    useConversationsStore.setState({
+      conversations: [
+        {
+          id: 'conv-1',
+          otherPerson: 'A',
+          location: 'Loc 1',
+          lastMessage: 'old',
+          isFromMe: false,
+          timestamp: 'old',
+          unreadCount: 0,
+          originalPost: { author: 'A', content: 'x' },
+          messages: [],
+        },
+      ],
+    })
+
+    useConversationsStore.getState().receiveMessagePreview('conv-1', {
+      text: 'my own message',
+      senderId: 'user-1',
+      createdAt: '2025-01-15T11:10:00Z',
+    })
+
+    const state = useConversationsStore.getState()
+    expect(state.conversations[0].isFromMe).toBe(true)
+    expect(state.conversations[0].unreadCount).toBe(0)
   })
 })

@@ -5,6 +5,7 @@ import { Header } from '../components/layout/Header'
 import { useConversationsStore } from '../stores/conversations'
 import { useNavigationStore } from '../stores/navigation'
 import { useAuthStore } from '../stores/auth'
+import { Button } from '../components/ui/Button'
 import { EmptyMessages } from '../components/illustrations/EmptyMessages'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { VerificationInbox } from '../components/messages/VerificationInbox'
@@ -23,6 +24,7 @@ export function MessagesPage() {
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
   const openMessagesDrawer = useNavigationStore((s) => s.openMessagesDrawer)
   const user = useAuthStore((s) => s.user)
+  const openAuthSheet = useAuthStore((s) => s.openAuthSheet)
   const [hasVerificationItems, setHasVerificationItems] = useState(false)
 
   useEffect(() => { setActiveTab('messages') }, [setActiveTab])
@@ -40,6 +42,22 @@ export function MessagesPage() {
   }, [isDesktop, openMessagesDrawer])
 
   if (isDesktop) return <Navigate to="/discover" replace />
+
+  if (!user) {
+    return (
+      <div className="flex flex-col h-full bg-warm-50">
+        <Header title="Messages" />
+        <div className="flex-1 flex flex-col items-center justify-center px-8 gap-4">
+          <p className="text-warm-600 text-center">
+            Sign in to view your conversations
+          </p>
+          <Button variant="primary" onClick={() => openAuthSheet({ type: 'viewMessages' })}>
+            Sign In
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   // Show loading state
   if (isLoading) {
