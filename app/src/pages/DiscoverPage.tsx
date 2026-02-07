@@ -100,6 +100,7 @@ export function DiscoverPage() {
   useEffect(() => { isDesktopRef.current = isDesktop }, [isDesktop])
   const [verifyingPost, setVerifyingPost] = useState<Post | null>(null)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const [isMapReady, setIsMapReady] = useState(false)
   
   // Live posts from Supabase
   const [livePosts, setLivePosts] = useState<Post[]>([])
@@ -379,6 +380,7 @@ export function DiscoverPage() {
     })
 
     mapRef.current = map
+    setIsMapReady(true)
 
     return () => {
       markersByIdRef.current.forEach((marker) => marker.remove())
@@ -386,6 +388,7 @@ export function DiscoverPage() {
       markerElementsRef.current.clear()
       map.remove()
       mapRef.current = null
+      setIsMapReady(false)
       setMapCenter(null)
     }
   }, [setMapCenter])
@@ -489,10 +492,9 @@ export function DiscoverPage() {
   }, [filteredPosts, setSelectedPost, setActivePostIndex, focusPostOnMap, basePinShadow])
 
   useEffect(() => {
-    // Markers are DOM overlays and can be mounted as soon as map instance exists.
-    // Avoid blocking on map 'load', which can be delayed or missed on hard refresh.
+    if (!isMapReady) return
     renderMarkers()
-  }, [renderMarkers])
+  }, [isMapReady, renderMarkers])
 
   // ----- highlight active marker + dim non-matching during search -----
   useEffect(() => {
