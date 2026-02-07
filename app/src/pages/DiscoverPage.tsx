@@ -14,6 +14,7 @@ import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
 import { MapToolsMenu } from '../components/discover/MapToolsMenu'
 import { supabase } from '../lib/supabase'
+import { createMapPinSvg, getSeekingPinColor } from '../lib/map-pins'
 import type { Tables } from '../lib/database.types'
 import type { Post, ShareResult } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -43,17 +44,6 @@ function formatPostDate(createdAt: string): string {
 // Mapbox access token -- replace with your own token
 // ---------------------------------------------------------------------------
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN || ''
-
-// ---------------------------------------------------------------------------
-// Pin SVG builders - Dom's design: 17x36px with diamond centers
-// ---------------------------------------------------------------------------
-function pinSvg(color: string): string {
-  return `<svg width="17" height="36" viewBox="0 0 17 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8.5 35.5C8.5 35.5 0.5 15 0.5 8C0.5 3.85786 4.35786 0.5 8.5 0.5C12.6421 0.5 16.5 3.85786 16.5 8C16.5 15 8.5 35.5 8.5 35.5Z" fill="${color}" stroke="black" stroke-opacity="0.5" stroke-width="1"/>
-    <!-- Diamond center: 4px × 4px, rotated 45° -->
-    <rect x="8.5" y="6" width="4" height="4" transform="rotate(45 8.5 8)" fill="white" fill-opacity="0.9"/>
-  </svg>`
-}
 
 // ---------------------------------------------------------------------------
 // Parse location_point from either GeoJSON (REST/PostgREST) or WKT (realtime)
@@ -95,6 +85,7 @@ function parseLocationPoint(point: unknown): { lat: number; lng: number } | null
 // DiscoverPage
 // ---------------------------------------------------------------------------
 export function DiscoverPage() {
+  const basePinShadow = 'drop-shadow(0 8px 12px rgba(9, 20, 35, 0.32))'
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const mapContainerRef = useRef<HTMLDivElement>(null)
@@ -408,16 +399,18 @@ export function DiscoverPage() {
         return
       }
 
-      const color = post.seeking === 'female' ? '#fc9dce' : post.seeking === 'male' ? '#7cb6f7' : '#f5c542'
+      const color = getSeekingPinColor(post.seeking)
 
       // Create custom HTML element for the marker
       const el = document.createElement('div')
-      el.innerHTML = pinSvg(color)
+      el.innerHTML = createMapPinSvg(color)
       el.style.cursor = 'pointer'
-      el.style.width = '28px'
-      el.style.height = '36px'
-      el.style.transition = 'filter 0.2s ease'
-      el.style.willChange = 'filter'
+      el.style.width = '34px'
+      el.style.height = '48px'
+      el.style.transition = 'transform 0.2s ease, filter 0.2s ease, opacity 0.2s ease'
+      el.style.willChange = 'transform, filter, opacity'
+      el.style.transformOrigin = '50% 100%'
+      el.style.filter = basePinShadow
 
       const selectPin = () => {
         setSelectedPost(post)
@@ -474,29 +467,29 @@ export function DiscoverPage() {
 
     markerElementsRef.current.forEach((el, postId) => {
       el.style.transform = ''
-      el.style.filter = ''
+      el.style.filter = basePinShadow
       el.style.opacity = ''
       const wrapper = el.closest('.mapboxgl-marker') as HTMLElement | null
       if (wrapper) wrapper.style.zIndex = ''
 
       // Dim non-matching pins during active search
       if (matchingIds && !matchingIds.has(postId)) {
-        el.style.opacity = '0.25'
-        el.style.filter = 'grayscale(1)'
+        el.style.opacity = '0.3'
+        el.style.filter = `${basePinShadow} grayscale(1) saturate(0.2)`
       }
     })
 
     if (selectedPost) {
       const el = markerElementsRef.current.get(selectedPost.id)
       if (el) {
-        el.style.transform = 'scale(1.35)'
-        el.style.filter = 'drop-shadow(0 2px 6px rgba(0,0,0,0.3))'
+        el.style.transform = 'scale(1.24)'
+        el.style.filter = 'drop-shadow(0 12px 18px rgba(9, 20, 35, 0.4))'
         el.style.opacity = '1'
         const wrapper = el.closest('.mapboxgl-marker') as HTMLElement | null
         if (wrapper) wrapper.style.zIndex = '10'
       }
     }
-  }, [selectedPost, searchResults, isSearchActive, filteredPosts])
+  }, [selectedPost, searchResults, isSearchActive, filteredPosts, basePinShadow])
 
   // ----- dismiss card if filter removes selected post -----
   useEffect(() => {
@@ -550,22 +543,6 @@ export function DiscoverPage() {
       { enableHighAccuracy: true, timeout: 10000 },
     )
   }, [setMapCenter])
-
-  const handleFitPins = useCallback(() => {
-    const map = mapRef.current
-    if (!map || filteredPosts.length === 0) return
-
-    if (filteredPosts.length === 1) {
-      focusPostOnMap(filteredPosts[0], 'ease')
-      return
-    }
-
-    const bounds = new mapboxgl.LngLatBounds()
-    filteredPosts.forEach((post) => {
-      bounds.extend([post.lng, post.lat])
-    })
-    map.fitBounds(bounds, { padding: 72, maxZoom: 15, duration: 700 })
-  }, [filteredPosts, focusPostOnMap])
 
   const handleSharePost = useCallback(async (post: Post): Promise<ShareResult> => {
     const shareUrl = new URL('/discover', window.location.origin)
@@ -734,12 +711,7 @@ export function DiscoverPage() {
 
         <div onClick={(e) => e.stopPropagation()}>
           <MapToolsMenu
-            isRefreshing={isLoadingPosts}
-            hasSelection={!!selectedPost}
             onLocateMe={handleLocateMe}
-            onFitPins={handleFitPins}
-            onRefresh={fetchPosts}
-            onClearSelection={handleCloseCard}
           />
         </div>
 
