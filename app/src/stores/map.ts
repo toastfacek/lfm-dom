@@ -4,6 +4,7 @@ import type { DateFilter, GenderFilter, Post, PostCluster, TransitMode } from '.
 interface MapState {
   selectedDate: DateFilter
   genderFilter: GenderFilter
+  locationFilter: string
   mapCenter: { lat: number; lng: number } | null
   selectedPost: Post | null
   selectedCluster: PostCluster | null
@@ -17,6 +18,7 @@ interface MapState {
 interface MapActions {
   setSelectedDate: (date: DateFilter) => void
   setGenderFilter: (filter: GenderFilter) => void
+  setLocationFilter: (location: string) => void
   setMapCenter: (center: { lat: number; lng: number } | null) => void
   setSelectedPost: (post: Post | null) => void
   setSelectedCluster: (cluster: PostCluster | null) => void
@@ -32,6 +34,7 @@ interface MapActions {
 export const useMapStore = create<MapState & MapActions>((set) => ({
   selectedDate: 'all',
   genderFilter: 'all',
+  locationFilter: '',
   mapCenter: null,
   selectedPost: null,
   selectedCluster: null,
@@ -43,6 +46,7 @@ export const useMapStore = create<MapState & MapActions>((set) => ({
 
   setSelectedDate: (date) => set({ selectedDate: date }),
   setGenderFilter: (filter) => set({ genderFilter: filter }),
+  setLocationFilter: (location) => set({ locationFilter: location }),
   setMapCenter: (center) => set({ mapCenter: center }),
   setSelectedPost: (post) => set({ selectedPost: post }),
   setSelectedCluster: (cluster) => set({ selectedCluster: cluster }),

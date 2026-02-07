@@ -215,6 +215,7 @@ export function DiscoverPage() {
   // Map store
   const selectedDate = useMapStore((s) => s.selectedDate)
   const genderFilter = useMapStore((s) => s.genderFilter)
+  const locationFilter = useMapStore((s) => s.locationFilter)
   const selectedPost = useMapStore((s) => s.selectedPost)
   const selectedPostId = selectedPost?.id ?? null
   const urlPostId = searchParams.get('post')
@@ -260,10 +261,30 @@ export function DiscoverPage() {
         const hours = selectedDate === '24h' ? 24 : selectedDate === '3d' ? 72 : 168
         if (currentTimeMs - postTime > hours * 3_600_000) return false
       }
+
       if (genderFilter !== 'all' && p.seeking !== genderFilter) return false
+
+      const normalizedLocation = locationFilter.trim().toLowerCase()
+      if (normalizedLocation.length > 0) {
+        const terms = normalizedLocation.split(/\s+/).filter(Boolean)
+        const locationText = [
+          p.location,
+          p.borough,
+          p.station,
+          p.line,
+          p.busNumber,
+          p.flightNumber,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+
+        if (!terms.every((term) => locationText.includes(term))) return false
+      }
+
       return true
     })
-  }, [searchResults, isSearchActive, selectedDate, genderFilter, livePosts, currentTimeMs])
+  }, [searchResults, isSearchActive, selectedDate, genderFilter, locationFilter, livePosts, currentTimeMs])
 
   // ----- geo-sorted posts: west→east for arrow key cycling -----
   const geoSortedPosts = useMemo(() => {
@@ -672,12 +693,10 @@ export function DiscoverPage() {
       >
         <div ref={mapContainerRef} className="w-full h-full" />
 
-        {/* Floating filter button on map — desktop only */}
-        {isDesktop && (
-          <div className="absolute top-4 right-4 z-10" onClick={(e) => e.stopPropagation()}>
-            <FilterDropdown />
-          </div>
-        )}
+        {/* Floating filter button on map */}
+        <div className="absolute top-4 right-4 z-10" onClick={(e) => e.stopPropagation()}>
+          <FilterDropdown />
+        </div>
 
         {/* Card popover at bottom-center — desktop: popover; mobile: swipeable card */}
         <AnimatePresence>
