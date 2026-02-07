@@ -90,8 +90,10 @@ export function DiscoverPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
-  const markersRef = useRef<mapboxgl.Marker[]>([])
+  const markersByIdRef = useRef<Map<string, mapboxgl.Marker>>(new Map())
   const markerElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
+  const postByIdRef = useRef<Map<string, Post>>(new Map())
+  const geoSortedIdsRef = useRef<string[]>([])
   const isDesktopRef = useRef(false)
 
   const isDesktop = useIsDesktop()
@@ -216,12 +218,13 @@ export function DiscoverPage() {
   const setActivePostIndex = useMapStore((s) => s.setActivePostIndex)
   const setMapCenter = useMapStore((s) => s.setMapCenter)
 
-  const [currentTimeMs, setCurrentTimeMs] = useState(0)
+  const [currentTimeMs, setCurrentTimeMs] = useState(() => Date.now())
   useEffect(() => {
+    if (selectedDate === 'all') return
     setCurrentTimeMs(Date.now())
     const interval = window.setInterval(() => setCurrentTimeMs(Date.now()), 60_000)
     return () => window.clearInterval(interval)
-  }, [])
+  }, [selectedDate])
 
   // Keep navigation store in sync + clear stale search on mount
   const setActiveTab = useNavigationStore((s) => s.setActiveTab)
@@ -285,6 +288,11 @@ export function DiscoverPage() {
       return a.lat - b.lat
     })
   }, [filteredPosts])
+
+  useEffect(() => {
+    postByIdRef.current = new Map(filteredPosts.map((post) => [post.id, post]))
+    geoSortedIdsRef.current = geoSortedPosts.map((post) => post.id)
+  }, [filteredPosts, geoSortedPosts])
 
   const focusPostOnMap = useCallback((post: Post, mode: 'fly' | 'ease' = 'ease') => {
     const map = mapRef.current
@@ -373,6 +381,9 @@ export function DiscoverPage() {
     mapRef.current = map
 
     return () => {
+      markersByIdRef.current.forEach((marker) => marker.remove())
+      markersByIdRef.current.clear()
+      markerElementsRef.current.clear()
       map.remove()
       mapRef.current = null
       setMapCenter(null)
@@ -381,42 +392,66 @@ export function DiscoverPage() {
 
   // ----- render markers whenever filteredPosts changes -----
   const renderMarkers = useCallback(() => {
-    // Remove existing markers
-    markersRef.current.forEach((m) => m.remove())
-    markersRef.current = []
-    markerElementsRef.current.clear()
-
     const map = mapRef.current
     if (!map) return
 
-    filteredPosts.forEach((post) => {
-      if (
+    const validPosts = filteredPosts.filter((post) => {
+      const invalidCoordinate =
         !Number.isFinite(post.lat) ||
         !Number.isFinite(post.lng) ||
         Math.abs(post.lat) > 90 ||
         Math.abs(post.lng) > 180
-      ) {
+      return !invalidCoordinate
+    })
+    const validIds = new Set(validPosts.map((post) => post.id))
+
+    // Remove markers that are no longer in the current filtered set.
+    markersByIdRef.current.forEach((marker, postId) => {
+      if (validIds.has(postId)) return
+      marker.remove()
+      markersByIdRef.current.delete(postId)
+      markerElementsRef.current.delete(postId)
+    })
+
+    validPosts.forEach((post) => {
+      const color = getSeekingPinColor(post.seeking)
+      const existingMarker = markersByIdRef.current.get(post.id)
+      const existingEl = markerElementsRef.current.get(post.id)
+
+      if (existingMarker && existingEl) {
+        if (existingEl.dataset.pinColor !== color) {
+          existingEl.innerHTML = createMapPinSvg(color)
+          existingEl.dataset.pinColor = color
+        }
+
+        const lngLat = existingMarker.getLngLat()
+        if (lngLat.lng !== post.lng || lngLat.lat !== post.lat) {
+          existingMarker.setLngLat([post.lng, post.lat])
+        }
         return
       }
 
-      const color = getSeekingPinColor(post.seeking)
+      const postId = post.id
 
       // Create custom HTML element for the marker
       const el = document.createElement('div')
       el.innerHTML = createMapPinSvg(color)
+      el.dataset.pinColor = color
       el.style.cursor = 'pointer'
       el.style.width = '34px'
       el.style.height = '48px'
-      el.style.transition = 'transform 0.2s ease, filter 0.2s ease, opacity 0.2s ease'
-      el.style.willChange = 'transform, filter, opacity'
+      el.style.transition = 'filter 0.2s ease, opacity 0.2s ease'
+      el.style.willChange = 'filter, opacity'
       el.style.transformOrigin = '50% 100%'
       el.style.filter = basePinShadow
 
       const selectPin = () => {
-        setSelectedPost(post)
-        const idx = geoSortedPosts.findIndex((p) => p.id === post.id)
+        const latestPost = postByIdRef.current.get(postId)
+        if (!latestPost) return
+        setSelectedPost(latestPost)
+        const idx = geoSortedIdsRef.current.indexOf(postId)
         setActivePostIndex(idx >= 0 ? idx : null)
-        focusPostOnMap(post, 'fly')
+        focusPostOnMap(latestPost, 'fly')
       }
 
       el.addEventListener('click', (e) => {
@@ -443,15 +478,15 @@ export function DiscoverPage() {
         }
       })
 
-      markerElementsRef.current.set(post.id, el)
+      markerElementsRef.current.set(postId, el)
 
       const marker = new mapboxgl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([post.lng, post.lat])
         .addTo(map)
 
-      markersRef.current.push(marker)
+      markersByIdRef.current.set(postId, marker)
     })
-  }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
+  }, [filteredPosts, setSelectedPost, setActivePostIndex, focusPostOnMap, basePinShadow])
 
   useEffect(() => {
     // Markers are DOM overlays and can be mounted as soon as map instance exists.
@@ -482,7 +517,6 @@ export function DiscoverPage() {
     if (selectedPost) {
       const el = markerElementsRef.current.get(selectedPost.id)
       if (el) {
-        el.style.transform = 'scale(1.24)'
         el.style.filter = 'drop-shadow(0 12px 18px rgba(9, 20, 35, 0.4))'
         el.style.opacity = '1'
         const wrapper = el.closest('.mapboxgl-marker') as HTMLElement | null
