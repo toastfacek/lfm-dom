@@ -399,6 +399,15 @@ export function DiscoverPage() {
     if (!map) return
 
     filteredPosts.forEach((post) => {
+      if (
+        !Number.isFinite(post.lat) ||
+        !Number.isFinite(post.lng) ||
+        Math.abs(post.lat) > 90 ||
+        Math.abs(post.lng) > 180
+      ) {
+        return
+      }
+
       const color = post.seeking === 'female' ? '#fc9dce' : post.seeking === 'male' ? '#7cb6f7' : '#f5c542'
 
       // Create custom HTML element for the marker
@@ -452,15 +461,9 @@ export function DiscoverPage() {
   }, [filteredPosts, geoSortedPosts, setSelectedPost, setActivePostIndex, focusPostOnMap])
 
   useEffect(() => {
-    // Wait for map to be loaded before adding markers
-    const map = mapRef.current
-    if (!map) return
-
-    if (map.loaded()) {
-      renderMarkers()
-    } else {
-      map.once('load', renderMarkers)
-    }
+    // Markers are DOM overlays and can be mounted as soon as map instance exists.
+    // Avoid blocking on map 'load', which can be delayed or missed on hard refresh.
+    renderMarkers()
   }, [renderMarkers])
 
   // ----- highlight active marker + dim non-matching during search -----

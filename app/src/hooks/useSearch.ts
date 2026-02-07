@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useSearchStore } from '../stores/search'
+import { useSearchStore, type SearchResult } from '../stores/search'
 import { supabase } from '../lib/supabase'
 
 interface MapCenter {
@@ -12,18 +12,39 @@ interface SearchFunctionResult {
   similarity: number
 }
 
+function areResultsEqual(a: SearchResult[] | null, b: SearchResult[] | null): boolean {
+  if (a === b) return true
+  if (a === null || b === null) return a === b
+  if (a.length !== b.length) return false
+
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].id !== b[i].id) return false
+    if (a[i].similarity !== b[i].similarity) return false
+  }
+
+  return true
+}
+
 export function useSearch(mapCenter: MapCenter | null) {
   const query = useSearchStore((s) => s.query)
   const setResults = useSearchStore((s) => s.setResults)
   const setIsSearching = useSearchStore((s) => s.setIsSearching)
   const setError = useSearchStore((s) => s.setError)
   const latestRequestRef = useRef(0)
+  const mapCenterRef = useRef<MapCenter | null>(mapCenter)
+
+  useEffect(() => {
+    mapCenterRef.current = mapCenter
+  }, [mapCenter])
 
   useEffect(() => {
     const trimmed = query.trim()
 
     if (trimmed.length < 3) {
-      setResults(null)
+      latestRequestRef.current += 1
+      if (useSearchStore.getState().results !== null) {
+        setResults(null)
+      }
       setError(null)
       setIsSearching(false)
       return
@@ -35,11 +56,12 @@ export function useSearch(mapCenter: MapCenter | null) {
 
     const timer = setTimeout(async () => {
       try {
+        const activeCenter = mapCenterRef.current
         const { data, error } = await supabase.functions.invoke('search-posts', {
           body: {
             query: trimmed,
-            lat: mapCenter?.lat ?? null,
-            lng: mapCenter?.lng ?? null,
+            lat: activeCenter?.lat ?? null,
+            lng: activeCenter?.lng ?? null,
             radius_meters: 10000,
           },
         })
@@ -62,12 +84,13 @@ export function useSearch(mapCenter: MapCenter | null) {
             id: row.id,
             similarity: typeof row.similarity === 'number' ? row.similarity : 0,
           }))
-        setResults(results)
+        if (!areResultsEqual(useSearchStore.getState().results, results)) {
+          setResults(results)
+        }
         setError(null)
       } catch (e) {
         if (requestId !== latestRequestRef.current) return
         setError(e instanceof Error ? e.message : 'Search failed')
-        setResults([])
       } finally {
         if (requestId === latestRequestRef.current) {
           setIsSearching(false)
@@ -76,5 +99,5 @@ export function useSearch(mapCenter: MapCenter | null) {
     }, 400)
 
     return () => clearTimeout(timer)
-  }, [query, mapCenter, setResults, setIsSearching, setError])
+  }, [query, setResults, setIsSearching, setError])
 }
