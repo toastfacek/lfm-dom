@@ -70,7 +70,7 @@ export function FilterDropdown() {
     <div ref={containerRef} className="relative">
       <button
         onClick={() => setShowFilterMenu(!showFilterMenu)}
-        className="p-1 text-warm-500 active:text-teal hover:text-teal transition-colors relative"
+        className="w-8 h-8 rounded-lg border border-warm-200 bg-white text-warm-600 hover:text-teal hover:border-teal/30 active:text-teal transition-colors relative flex items-center justify-center"
         aria-label="Filter"
       >
         <svg

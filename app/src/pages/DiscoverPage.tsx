@@ -10,9 +10,9 @@ import { useAuthStore } from '../stores/auth'
 import { useSearch } from '../hooks/useSearch'
 import { useIsDesktop } from '../hooks/useMediaQuery'
 import { MapPostCard } from '../components/discover/MapPostCard'
-import { FilterDropdown } from '../components/discover/FilterDropdown'
 import { SearchBar } from '../components/discover/SearchBar'
 import { VerificationSheet } from '../components/discover/VerificationSheet'
+import { MapToolsMenu } from '../components/discover/MapToolsMenu'
 import { supabase } from '../lib/supabase'
 import type { Tables } from '../lib/database.types'
 import type { Post, ShareResult } from '../lib/types'
@@ -114,25 +114,24 @@ export function DiscoverPage() {
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null)
 
   // Fetch posts from Supabase
-  useEffect(() => {
-    async function fetchPosts() {
-      setIsLoadingPosts(true)
-      try {
-        const { data, error } = await supabase
-          .from('public_posts')
-          .select('*')
-          .eq('is_expired', false)
-          .order('created_at', { ascending: false })
-          .limit(2000)
-        
-        if (error) {
-          console.error('Fetch posts error:', error)
-          setLivePosts([])
-        } else if (data) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const mappedPosts: Post[] = data.map((p: any) => {
-            const loc = parseLocationPoint(p.location_point)
-            return {
+  const fetchPosts = useCallback(async () => {
+    setIsLoadingPosts(true)
+    try {
+      const { data, error } = await supabase
+        .from('public_posts')
+        .select('*')
+        .eq('is_expired', false)
+        .order('created_at', { ascending: false })
+        .limit(2000)
+
+      if (error) {
+        console.error('Fetch posts error:', error)
+        setLivePosts([])
+      } else if (data) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const mappedPosts: Post[] = data.map((p: any) => {
+          const loc = parseLocationPoint(p.location_point)
+          return {
             id: p.id,
             author: p.pseudonym?.trim() || 'Anonymous',
             seeking: p.seeking,
@@ -151,19 +150,21 @@ export function DiscoverPage() {
             station: p.rail_station,
             flightNumber: p.flight_number,
             verificationQuestion: p.verification_question,
-          }})
-          setLivePosts(mappedPosts)
-        }
-      } catch (error) {
-        console.error('Fetch posts error:', error)
-        setLivePosts([])
-      } finally {
-        setIsLoadingPosts(false)
+          }
+        })
+        setLivePosts(mappedPosts)
       }
+    } catch (error) {
+      console.error('Fetch posts error:', error)
+      setLivePosts([])
+    } finally {
+      setIsLoadingPosts(false)
     }
-
-    fetchPosts()
   }, [])
+
+  useEffect(() => {
+    fetchPosts()
+  }, [fetchPosts])
 
   // Subscribe to new posts
   useEffect(() => {
@@ -528,6 +529,41 @@ export function DiscoverPage() {
     setActivePostIndex(null)
   }, [setSelectedPost, setActivePostIndex])
 
+  const handleLocateMe = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const map = mapRef.current
+        if (!map) return
+
+        const center: [number, number] = [coords.longitude, coords.latitude]
+        map.easeTo({ center, zoom: 14, duration: 700 })
+        setMapCenter({ lat: coords.latitude, lng: coords.longitude })
+      },
+      (error) => {
+        console.error('Locate me error:', error)
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
+  }, [setMapCenter])
+
+  const handleFitPins = useCallback(() => {
+    const map = mapRef.current
+    if (!map || filteredPosts.length === 0) return
+
+    if (filteredPosts.length === 1) {
+      focusPostOnMap(filteredPosts[0], 'ease')
+      return
+    }
+
+    const bounds = new mapboxgl.LngLatBounds()
+    filteredPosts.forEach((post) => {
+      bounds.extend([post.lng, post.lat])
+    })
+    map.fitBounds(bounds, { padding: 72, maxZoom: 15, duration: 700 })
+  }, [filteredPosts, focusPostOnMap])
+
   const handleSharePost = useCallback(async (post: Post): Promise<ShareResult> => {
     const shareUrl = new URL('/discover', window.location.origin)
     shareUrl.searchParams.set('post', post.id)
@@ -693,9 +729,15 @@ export function DiscoverPage() {
       >
         <div ref={mapContainerRef} className="w-full h-full" />
 
-        {/* Floating filter button on map */}
-        <div className="absolute top-4 right-4 z-10" onClick={(e) => e.stopPropagation()}>
-          <FilterDropdown />
+        <div onClick={(e) => e.stopPropagation()}>
+          <MapToolsMenu
+            isRefreshing={isLoadingPosts}
+            hasSelection={!!selectedPost}
+            onLocateMe={handleLocateMe}
+            onFitPins={handleFitPins}
+            onRefresh={fetchPosts}
+            onClearSelection={handleCloseCard}
+          />
         </div>
 
         {/* Card popover at bottom-center — desktop: popover; mobile: swipeable card */}
