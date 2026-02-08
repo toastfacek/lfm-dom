@@ -15,9 +15,11 @@ import { VerificationSheet } from '../components/discover/VerificationSheet'
 import { MapToolsMenu } from '../components/discover/MapToolsMenu'
 import { supabase } from '../lib/supabase'
 import { createMapPinSvg, getSeekingPinColor } from '../lib/map-pins'
-import type { Tables } from '../lib/database.types'
+import type { Database, Tables } from '../lib/database.types'
 import type { Post, ShareResult } from '../lib/types'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+
+type PublicPostRow = Database['public']['Views']['public_posts']['Row']
 
 // ---------------------------------------------------------------------------
 // Relative date formatting for post timestamps
@@ -94,6 +96,7 @@ export function DiscoverPage() {
   const markerElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const postByIdRef = useRef<Map<string, Post>>(new Map())
   const geoSortedIdsRef = useRef<string[]>([])
+  const usernameByUserIdRef = useRef<Map<string, string>>(new Map())
   const isDesktopRef = useRef(false)
 
   const isDesktop = useIsDesktop()
@@ -122,12 +125,20 @@ export function DiscoverPage() {
         console.error('Fetch posts error:', error)
         setLivePosts([])
       } else if (data) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mappedPosts: Post[] = data.map((p: any) => {
+        const rows = (data ?? []) as PublicPostRow[]
+        const mappedPosts: Post[] = rows.map((p) => {
           const loc = parseLocationPoint(p.location_point)
+          const transit: Post['transit'] | undefined = p.transit_mode === 'subway'
+            ? (p.transit_color ? (p.transit_color as Post['transit']) : undefined)
+            : (p.transit_mode ?? undefined)
+          const username = typeof p.author_username === 'string' && p.author_username.trim().length > 0
+            ? p.author_username.trim()
+            : (p.pseudonym?.trim() || 'anonymous')
+
+          usernameByUserIdRef.current.set(p.author_id, username)
           return {
             id: p.id,
-            author: p.pseudonym?.trim() || 'Anonymous',
+            author: `@${username}`,
             seeking: p.seeking,
             location: p.location_name || 'Unknown location',
             lat: loc?.lat ?? 0,
@@ -135,15 +146,15 @@ export function DiscoverPage() {
             date: p.created_at ? formatPostDate(p.created_at) : 'Today',
             createdAt: p.created_at || undefined,
             content: p.content,
-            header: p.header,
+            header: p.header ?? undefined,
             postType: p.post_type,
-            transit: p.transit_mode,
-            line: p.transit_line,
-            busNumber: p.bus_number,
-            borough: p.borough,
-            station: p.rail_station,
-            flightNumber: p.flight_number,
-            verificationQuestion: p.verification_question,
+            transit,
+            line: p.transit_line ?? undefined,
+            busNumber: p.bus_number ?? undefined,
+            borough: (p.borough as Post['borough']) ?? undefined,
+            station: (p.rail_station as Post['station']) ?? undefined,
+            flightNumber: p.flight_number ?? undefined,
+            verificationQuestion: p.verification_question ?? undefined,
           }
         })
         setLivePosts(mappedPosts)
@@ -171,13 +182,25 @@ export function DiscoverPage() {
           schema: 'public',
           table: 'posts',
         },
-        (payload) => {
+        async (payload) => {
           const newPost = payload.new
+          let username = usernameByUserIdRef.current.get(newPost.author_id) || ''
+          if (!username) {
+            const { data: authorRow } = await supabase
+              .from('users')
+              .select('username')
+              .eq('id', newPost.author_id)
+              .maybeSingle()
+
+            username = authorRow?.username?.trim() || `user_${newPost.author_id.replace(/-/g, '').slice(0, 10)}`
+            usernameByUserIdRef.current.set(newPost.author_id, username)
+          }
+
           // Add new post to the list
           const loc = parseLocationPoint(newPost.location_point)
           setLivePosts((prev) => [{
             id: newPost.id,
-            author: newPost.pseudonym?.trim() || 'Anonymous',
+            author: `@${username}`,
             seeking: newPost.seeking,
             location: newPost.location_name || 'Unknown location',
             lat: loc?.lat ?? 0,
@@ -370,19 +393,29 @@ export function DiscoverPage() {
 
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left')
 
-    map.on('load', () => {
+    let disposed = false
+    const handleMapReady = () => {
+      if (disposed) return
       const center = map.getCenter()
       setMapCenter({ lat: center.lat, lng: center.lng })
-    })
+      setIsMapReady(true)
+    }
+
+    if (map.loaded()) {
+      handleMapReady()
+    } else {
+      map.once('load', handleMapReady)
+    }
+
     map.on('moveend', () => {
       const center = map.getCenter()
       setMapCenter({ lat: center.lat, lng: center.lng })
     })
 
     mapRef.current = map
-    setIsMapReady(true)
 
     return () => {
+      disposed = true
       markersByIdRef.current.forEach((marker) => marker.remove())
       markersByIdRef.current.clear()
       markerElementsRef.current.clear()

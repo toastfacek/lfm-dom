@@ -18,7 +18,7 @@ export function ProfilePage() {
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false)
-  const [editName, setEditName] = useState('')
+  const [editUsername, setEditUsername] = useState('')
   const [editSeeking, setEditSeeking] = useState<'male' | 'female' | 'all'>('all')
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -30,7 +30,7 @@ export function ProfilePage() {
 
   // Initialize edit fields when entering edit mode
   const startEditing = useCallback(() => {
-    setEditName(profile?.display_name || '')
+    setEditUsername(profile?.username || '')
     setEditSeeking((profile?.seeking as 'male' | 'female' | 'all') || 'all')
     setSaveError(null)
     setIsEditing(true)
@@ -43,6 +43,12 @@ export function ProfilePage() {
 
   const handleSave = useCallback(async () => {
     if (!user) return
+    const normalizedUsername = editUsername.trim().toLowerCase()
+    if (!/^[a-z0-9_]{3,32}$/.test(normalizedUsername)) {
+      setSaveError('Username must be 3-32 chars: lowercase letters, numbers, underscore.')
+      return
+    }
+
     setIsSaving(true)
     setSaveError(null)
 
@@ -50,7 +56,7 @@ export function ProfilePage() {
       const { error } = await supabase
         .from('users')
         .update({
-          display_name: editName.trim() || null,
+          username: normalizedUsername,
           seeking: editSeeking,
         })
         .eq('id', user.id)
@@ -60,7 +66,7 @@ export function ProfilePage() {
       // Update local profile state
       useAuthStore.setState((state) => {
         if (state.profile) {
-          state.profile.display_name = editName.trim() || null
+          state.profile.username = normalizedUsername
           state.profile.seeking = editSeeking
         }
       })
@@ -72,7 +78,7 @@ export function ProfilePage() {
     } finally {
       setIsSaving(false)
     }
-  }, [user, editName, editSeeking])
+  }, [user, editUsername, editSeeking])
 
   // Show auth prompt if not signed in
   if (!user) {
@@ -134,7 +140,7 @@ export function ProfilePage() {
             </svg>
           </motion.div>
           <h2 className="text-xl font-bold text-warm-900">
-            {profile?.display_name || 'Your Profile'}
+            @{profile?.username || 'username'}
           </h2>
           <p className="text-sm text-warm-500 mt-0.5">{user.email}</p>
         </div>
@@ -149,15 +155,18 @@ export function ProfilePage() {
           >
             <div>
               <label className="block text-xs font-semibold text-warm-500 uppercase tracking-wider mb-2">
-                Display Name
+                Username
               </label>
               <input
                 type="text"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                placeholder="Enter your name"
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                placeholder="your_username"
                 className="w-full rounded-xl border border-warm-200 bg-warm-50 px-4 py-3 text-[15px] text-warm-800 placeholder:text-warm-400 focus:outline-none focus:ring-2 focus:ring-teal/30"
               />
+              <p className="text-xs text-warm-400 mt-1">
+                Lowercase letters, numbers, and underscores only.
+              </p>
             </div>
 
             <div>

@@ -16,6 +16,7 @@ export interface Database {
         Row: {
           id: string
           created_at: string
+          username: string
           display_name: string | null
           avatar_url: string | null
           seeking: 'male' | 'female' | 'all' | null
@@ -27,6 +28,7 @@ export interface Database {
         Insert: {
           id?: string
           created_at?: string
+          username?: string
           display_name?: string | null
           avatar_url?: string | null
           seeking?: 'male' | 'female' | 'all' | null
@@ -38,6 +40,7 @@ export interface Database {
         Update: {
           id?: string
           created_at?: string
+          username?: string
           display_name?: string | null
           avatar_url?: string | null
           seeking?: 'male' | 'female' | 'all' | null
@@ -214,6 +217,72 @@ export interface Database {
         }
         Relationships: []
       }
+      post_comments: {
+        Row: {
+          id: string
+          post_id: string
+          author_id: string
+          parent_comment_id: string | null
+          created_at: string
+          updated_at: string
+          body: string
+          link_url: string | null
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          author_id: string
+          parent_comment_id?: string | null
+          created_at?: string
+          updated_at?: string
+          body: string
+          link_url?: string | null
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          author_id?: string
+          parent_comment_id?: string | null
+          created_at?: string
+          updated_at?: string
+          body?: string
+          link_url?: string | null
+          deleted_at?: string | null
+        }
+        Relationships: []
+      }
+      post_comment_media: {
+        Row: {
+          id: string
+          comment_id: string
+          created_at: string
+          media_type: 'image'
+          public_url: string
+          width: number | null
+          height: number | null
+        }
+        Insert: {
+          id?: string
+          comment_id: string
+          created_at?: string
+          media_type?: 'image'
+          public_url: string
+          width?: number | null
+          height?: number | null
+        }
+        Update: {
+          id?: string
+          comment_id?: string
+          created_at?: string
+          media_type?: 'image'
+          public_url?: string
+          width?: number | null
+          height?: number | null
+        }
+        Relationships: []
+      }
       message_hidden_users: {
         Row: {
           message_id: string
@@ -256,7 +325,24 @@ export interface Database {
     }
     Views: {
       public_posts: {
-        Row: Omit<Database['public']['Tables']['posts']['Row'], 'verification_answer_hash' | 'search_vector'>
+        Row: Omit<Database['public']['Tables']['posts']['Row'], 'verification_answer_hash' | 'search_vector'> & {
+          author_username: string
+        }
+        Relationships: []
+      }
+      public_post_comments: {
+        Row: {
+          id: string
+          post_id: string
+          parent_comment_id: string | null
+          author_id: string
+          author_username: string
+          body: string
+          link_url: string | null
+          created_at: string
+          updated_at: string
+          media: Json
+        }
         Relationships: []
       }
     }

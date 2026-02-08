@@ -33,13 +33,13 @@ interface ConversationsActions {
 }
 
 interface DbUserRef {
+  username: string | null
   display_name: string | null
 }
 
 interface DbPostRef {
   location_name: string | null
   content: string | null
-  pseudonym: string | null
 }
 
 interface DbLastMessageRef {
@@ -110,7 +110,9 @@ function mapDbConversation(
 
   return {
     id: dbConv.id,
-    otherPerson: otherUser?.display_name || 'Unknown',
+    otherPerson: otherUser?.username
+      ? `@${otherUser.username}`
+      : (otherUser?.display_name || 'Unknown'),
     location: dbConv.post?.location_name || 'Unknown location',
     lastMessage: lastMsg?.content || '',
     isFromMe: lastMsg?.sender_id === currentUserId,
@@ -119,7 +121,9 @@ function mapDbConversation(
       : new Date(dbConv.created_at).toLocaleDateString(),
     unreadCount: 0,
     originalPost: {
-      author: dbConv.post?.pseudonym?.trim() || 'Anonymous',
+      author: dbConv.p1_user?.username
+        ? `@${dbConv.p1_user.username}`
+        : (dbConv.p1_user?.display_name || 'Unknown'),
       content: dbConv.post?.content || '',
     },
     messages: [], // Loaded separately
@@ -204,9 +208,9 @@ export const useConversationsStore = create<
           .from('conversations')
           .select(`
             *,
-            post:posts(location_name, content, pseudonym),
-            p1_user:users!conversations_participant_1_fkey(display_name),
-            p2_user:users!conversations_participant_2_fkey(display_name),
+            post:posts(location_name, content),
+            p1_user:users!conversations_participant_1_fkey(username, display_name),
+            p2_user:users!conversations_participant_2_fkey(username, display_name),
             last_messages:messages(id, content, created_at, sender_id)
           `)
           .or(`participant_1.eq.${user.id},participant_2.eq.${user.id}`)

@@ -14,7 +14,6 @@ interface PostCreationState {
   droppedPin: { lat: number; lng: number } | null
   selectedPlace: { name: string; lat: number; lng: number } | null
   content: string
-  pseudonym: string
   seeking: Seeking
   header: string
   locationName: string
@@ -30,7 +29,6 @@ interface PostCreationActions {
     place: { name: string; lat: number; lng: number } | null,
   ) => void
   setContent: (content: string) => void
-  setPseudonym: (pseudonym: string) => void
   setSeeking: (seeking: Seeking) => void
   setHeader: (header: string) => void
   setLocationName: (name: string) => void
@@ -45,7 +43,6 @@ const initialState: PostCreationState = {
   droppedPin: null,
   selectedPlace: null,
   content: '',
-  pseudonym: '',
   seeking: 'female',
   header: '',
   locationName: '',
@@ -63,7 +60,6 @@ export const usePostCreationStore = create<
   setDroppedPin: (pin) => set({ droppedPin: pin }),
   setSelectedPlace: (place) => set({ selectedPlace: place }),
   setContent: (content) => set({ content }),
-  setPseudonym: (pseudonym) => set({ pseudonym }),
   setSeeking: (seeking) => set({ seeking }),
   setHeader: (header) => set({ header }),
   setLocationName: (name) => set({ locationName: name }),

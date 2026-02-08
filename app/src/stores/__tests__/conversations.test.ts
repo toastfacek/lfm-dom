@@ -57,12 +57,11 @@ describe('fetchConversations', () => {
       participant_1: userId,
       participant_2: 'user-2',
       created_at: '2025-01-15T10:00:00Z',
-      p1_user: { display_name: 'Me' },
-      p2_user: { display_name: 'Alice' },
+      p1_user: { username: 'me', display_name: 'Me' },
+      p2_user: { username: 'alice', display_name: 'Alice' },
       post: {
         location_name: 'Central Park',
         content: 'Saw you reading',
-        pseudonym: 'Reader in Green',
       },
       last_messages: [
         { content: 'Hello', created_at: '2025-01-15T10:00:00Z', sender_id: userId },
@@ -95,9 +94,9 @@ describe('fetchConversations', () => {
 
     const state = useConversationsStore.getState()
     expect(state.conversations).toHaveLength(1)
-    expect(state.conversations[0].otherPerson).toBe('Alice')
+    expect(state.conversations[0].otherPerson).toBe('@alice')
     expect(state.conversations[0].location).toBe('Central Park')
-    expect(state.conversations[0].originalPost.author).toBe('Reader in Green')
+    expect(state.conversations[0].originalPost.author).toBe('@me')
     // Last message is the last element of the array
     expect(state.conversations[0].lastMessage).toBe('Hi back')
     expect(state.conversations[0].isFromMe).toBe(false)
@@ -114,12 +113,11 @@ describe('fetchConversations', () => {
       participant_1: 'user-1',
       participant_2: userId,
       created_at: '2025-01-15T10:00:00Z',
-      p1_user: { display_name: 'Bob' },
-      p2_user: { display_name: 'Me' },
+      p1_user: { username: 'bob', display_name: 'Bob' },
+      p2_user: { username: 'me', display_name: 'Me' },
       post: {
         location_name: 'Union Square',
         content: 'Coffee shop encounter',
-        pseudonym: 'Blue Beanie',
       },
       last_messages: [
         { content: 'Hey there', created_at: '2025-01-15T10:00:00Z', sender_id: 'user-1' },
@@ -152,8 +150,8 @@ describe('fetchConversations', () => {
     const state = useConversationsStore.getState()
     expect(state.conversations).toHaveLength(1)
     // When current user is participant_2, other person is p1_user
-    expect(state.conversations[0].otherPerson).toBe('Bob')
-    expect(state.conversations[0].originalPost.author).toBe('Blue Beanie')
+    expect(state.conversations[0].otherPerson).toBe('@bob')
+    expect(state.conversations[0].originalPost.author).toBe('@bob')
   })
 
   it('handles missing user data gracefully', async () => {
@@ -247,12 +245,11 @@ describe('fetchConversations', () => {
       participant_1: userId,
       participant_2: 'user-2',
       created_at: '2025-01-15T10:00:00Z',
-      p1_user: { display_name: 'Me' },
-      p2_user: { display_name: 'Alice' },
+      p1_user: { username: 'me', display_name: 'Me' },
+      p2_user: { username: 'alice', display_name: 'Alice' },
       post: {
         location_name: 'Central Park',
         content: 'Saw you reading',
-        author: { display_name: 'Me' },
       },
       last_messages: [
         { id: 'm1', content: 'older visible', created_at: '2025-01-15T10:00:00Z', sender_id: 'user-2' },

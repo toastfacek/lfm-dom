@@ -34,13 +34,43 @@ interface AuthActions {
   retryProfile: () => Promise<boolean>
 }
 
+function normalizeUsernameCandidate(value: string): string {
+  const cleaned = value
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+
+  const base = cleaned.length > 0 ? cleaned : 'user'
+  if (base.length >= 3) return base.slice(0, 32)
+  return `${base}${'0'.repeat(3 - base.length)}`
+}
+
+function deriveInitialUsername(user: User): string {
+  const metadata = user.user_metadata as Record<string, unknown> | undefined
+  const metaCandidates = [
+    metadata?.username,
+    metadata?.preferred_username,
+    metadata?.user_name,
+    metadata?.name,
+  ]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+
+  const emailPrefix = user.email?.split('@')[0] ?? ''
+  const seed = metaCandidates[0] ?? emailPrefix ?? ''
+  const normalized = normalizeUsernameCandidate(seed)
+  if (normalized !== 'user') return normalized
+
+  return `user_${user.id.replace(/-/g, '').slice(0, 10)}`
+}
+
 // Helper: ensure user row exists + fetch profile (module-level so all
 // actions can call it — verifyOtp, onAuthStateChange, getSession, etc.)
 // Returns true if profile was set, false otherwise.
 async function ensureProfile(
-  userId: string,
+  user: User,
   set: (fn: (state: AuthState) => void) => void,
 ): Promise<boolean> {
+  const userId = user.id
   const { data: existingProfile, error: existingError } = await supabase
     .from('users')
     .select('*')
@@ -54,19 +84,53 @@ async function ensureProfile(
   }
 
   if (existingProfile) {
+    if (!existingProfile.username || existingProfile.username.trim().length < 3) {
+      const fallbackUsername = `user_${user.id.replace(/-/g, '').slice(0, 10)}`
+      const { error: usernamePatchError } = await supabase
+        .from('users')
+        .update({ username: fallbackUsername })
+        .eq('id', user.id)
+
+      if (usernamePatchError) {
+        console.error('[LFM Auth] ensureProfile username patch failed:', usernamePatchError.message, usernamePatchError.code)
+      } else {
+        existingProfile.username = fallbackUsername
+      }
+    }
     set((state) => { state.profile = existingProfile })
     return true
   }
 
+  const desiredUsername = deriveInitialUsername(user)
   const profileInsert: InsertTables<'users'> = {
     id: userId,
+    username: desiredUsername,
+    display_name: (typeof user.user_metadata?.name === 'string' && user.user_metadata.name.trim().length > 0)
+      ? user.user_metadata.name.trim()
+      : null,
     is_anonymous: false,
   }
   const { error: insertError } = await supabase.from('users').insert(profileInsert)
 
   if (insertError && insertError.code !== '23505') {
-    // 23505 = unique_violation — another call already inserted, that's fine
     console.error('[LFM Auth] ensureProfile insert failed:', insertError.message, insertError.code)
+    return false
+  }
+
+  if (insertError?.code === '23505') {
+    const fallbackUsername = `user_${user.id.replace(/-/g, '').slice(0, 10)}`
+    const { error: retryInsertError } = await supabase.from('users').upsert(
+      {
+        id: userId,
+        username: fallbackUsername,
+        is_anonymous: false,
+      },
+      { onConflict: 'id' },
+    )
+
+    if (retryInsertError && retryInsertError.code !== '23505') {
+      console.error('[LFM Auth] ensureProfile retry insert failed:', retryInsertError.message, retryInsertError.code)
+    }
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -125,7 +189,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             })
             try {
               const ok = await withTimeout(
-                ensureProfile(session.user.id, set),
+                ensureProfile(session.user, set),
                 5000,
                 'ensureProfile',
               )
@@ -170,7 +234,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           })
           try {
             const ok = await withTimeout(
-              ensureProfile(session.user.id, set),
+              ensureProfile(session.user, set),
               5000,
               'ensureProfile',
             )
@@ -240,7 +304,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             state.user = data.session?.user ?? null
             state.isAuthSheetOpen = false
           })
-          await ensureProfile(data.session.user.id, set)
+          await ensureProfile(data.session.user, set)
         }
       } catch {
         set((state) => { state.authError = 'Invalid code' })
@@ -328,7 +392,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
       try {
         return await withTimeout(
-          ensureProfile(state.user.id, set),
+          ensureProfile(state.user, set),
           5000,
           'ensureProfile',
         )

@@ -154,12 +154,13 @@ export function VerificationInbox({
       if (responderIds.length > 0) {
         const { data: responderRows, error: responderError } = await supabase
           .from('users')
-          .select('id, display_name')
+          .select('id, username, display_name')
           .in('id', responderIds)
 
         if (responderError) throw responderError
         for (const row of responderRows ?? []) {
-          responderNameMap.set(row.id, row.display_name?.trim() || 'Someone')
+          const username = row.username?.trim()
+          responderNameMap.set(row.id, username ? `@${username}` : (row.display_name?.trim() || 'Someone'))
         }
       }
 
