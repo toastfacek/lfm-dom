@@ -1,5 +1,8 @@
 .DS_Store
 *.local
+.env
+.env.*
+!.env.example
 .claude/
 app/supabase/.temp/
 .vercel
